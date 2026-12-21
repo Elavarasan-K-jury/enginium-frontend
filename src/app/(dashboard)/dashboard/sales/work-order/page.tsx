@@ -198,6 +198,8 @@ export default function WorkOrderPage() {
       })
       return {
         sequenceNo: index + 1,
+        departmentId: process.departmentId || null,
+        roleId: process.roleId || null,
         operationDetail: process.operationDetail,
         description: process.description || null,
         fixtureUsed: process.fixtureUsed || null,

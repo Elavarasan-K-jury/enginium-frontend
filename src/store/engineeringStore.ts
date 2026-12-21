@@ -82,14 +82,14 @@ export const useEngineeringStore = create<EngineeringStore>((set) => ({
   loading: false,
 
   fetchProducts: async (params) => {
-    set({ products: await api.withPickerFallback(api.getProducts(params), api.getProductOptions as () => Promise<ProductDetail[]>) })
+    set({ products: await api.withPickerFallback(api.getProducts({ limit: '200', ...params }), api.getProductOptions as () => Promise<ProductDetail[]>) })
   },
   fetchParts: async (params) => {
-    const parts = (await api.withPickerFallback(api.getParts(params), api.getPartOptions)) as PartDetail[]
+    const parts = (await api.withPickerFallback(api.getParts({ limit: '200', ...params }), api.getPartOptions)) as PartDetail[]
     set({ parts: parts.map(normalizePart) })
   },
   fetchBoms: async (params) => {
-    set({ boms: await api.withPickerFallback(api.getBoms(params), api.getBOMOptions as () => Promise<BOM[]>) })
+    set({ boms: await api.withPickerFallback(api.getBoms({ limit: '200', ...params }), api.getBOMOptions as () => Promise<BOM[]>) })
   },
   fetchAllBoms: async (params) => {
     const pageSize = 200
@@ -103,21 +103,21 @@ export const useEngineeringStore = create<EngineeringStore>((set) => ({
     set({ boms: all })
   },
   fetchSubAssemblies: async (params) => {
-    const res = await api.getSubAssemblies(params)
+    const res = await api.getSubAssemblies({ limit: '200', ...params })
     set({ subAssemblies: res.data })
   },
   fetchEcns: async (params) => {
-    const res = await api.getEcns(params)
+    const res = await api.getEcns({ limit: '200', ...params })
     set({ ecns: res.data as EngineeringChangeNote[] })
   },
   fetchProcessDetails: async (params) => {
-    set({ processDetails: await api.withPickerFallback(api.getProcessDetails(params), api.getProcessDetailOptions as () => Promise<ProcessDetail[]>) })
+    set({ processDetails: await api.withPickerFallback(api.getProcessDetails({ limit: '200', ...params }), api.getProcessDetailOptions as () => Promise<ProcessDetail[]>) })
   },
   fetchProcessMachineMappings: async (params) => {
-    set({ processMachineMappings: await api.withPickerFallback(api.getProcessMachineMappings(params), api.getProcessMachineMappingOptions as () => Promise<ProcessMachineMapping[]>) })
+    set({ processMachineMappings: await api.withPickerFallback(api.getProcessMachineMappings({ limit: '200', ...params }), api.getProcessMachineMappingOptions as () => Promise<ProcessMachineMapping[]>) })
   },
   fetchProjects: async (params) => {
-    const res = await api.getProjects(params)
+    const res = await api.getProjects({ limit: '200', ...params })
     set({ projects: res.data })
   },
 

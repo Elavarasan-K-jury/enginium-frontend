@@ -34,6 +34,7 @@ const DEFAULT_NAMES: Record<string, string> = {
   vendor_stock: 'Vendor Stock',
   batches: 'Batches',
   route_card: 'Route Card',
+  department_process_steps: 'Department Process Steps',
   material_requisition: 'Material Requisition',
   material_returned_note: 'Material Returned Note',
   machine_schedule: 'Machine Schedule',

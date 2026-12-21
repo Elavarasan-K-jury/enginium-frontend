@@ -1,5 +1,5 @@
 import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
-import type { Vendor, OrderRegister, PurchaseOrder, MaterialInward, QuarantineReview, Batch, BatchTraceability, DeliveryChallan, Customer, DispatchDetail, ClosedChallanDetail, ProcessInventoryItem, POTerm, InventoryAllocation, ApiResponse, SalesCustomer, PurchaseInward, Quotation, CustomerOrder, WorkOrder, SaleInvoice, SaleInvoiceLine, ProductDetail, Project, ProjectInput, PartDetail, BOM, SubAssembly, SubAssemblyInput, EngineeringChangeNote, EngineeringChangeNoteInput, ProcessDetail, ProcessMachineMapping, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, ProductionBatch, Tool, MachineDetail, PlannedMaintenance, MaintenanceDetail, SparesManagement, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, FGCredit, TraceabilityReport, FAIReport, FAIIndexPart, FAIMaterialProcess, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CustomerComplaint, PreventiveAction, EightDReport, StockRegister, Location, MaterialIssue, MaterialReturn, MaterialReturnedNote, MaterialRequirement, RejectionReturn, RmPicklistIssueDetails, RmPicklistIssueRowInput, RmPicklistDeliveryChallan, RmPicklistDeliveryChallanInput, SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Unit, MaterialStats, SalesStats, EngineeringStats, ProductionStats, QualityStats, TrainingCategory, TrainingItem, TrainingPlan, TrainingAssignment, TrainingRecord, TrainingStats, ExternalTraining, SaveQuotationPayload, SaveCustomerOrderPayload, NotificationPreference, InAppNotificationFeed, DataWipeInfo, BackupConfigInfo, BackupInfo, StockShortage, LastPurchase, Company, CompanyBranding, SkillMatrixField, SkillMatrix, Competency, StockShortageGroups, OutsourcingOrder, OutsourcingInward, LastOutsourcingPurchase, VendorStockGroup, VendorStockVendor, DesignInputReport, DesignInputReportInput, DesignPlanReview, DesignPlanReviewInput, DesignOutputDocument, DesignOutputDocumentInput } from '@/types'
+import type { Vendor, OrderRegister, PurchaseOrder, MaterialInward, QuarantineReview, Batch, BatchTraceability, DeliveryChallan, Customer, DispatchDetail, ClosedChallanDetail, ProcessInventoryItem, POTerm, InventoryAllocation, ApiResponse, SalesCustomer, PurchaseInward, Quotation, CustomerOrder, WorkOrder, SaleInvoice, SaleInvoiceLine, ProductDetail, Project, ProjectInput, PartDetail, BOM, SubAssembly, SubAssemblyInput, EngineeringChangeNote, EngineeringChangeNoteInput, ProcessDetail, ProcessMachineMapping, DepartmentProcessStep, DepartmentProcessStepsMeta, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, ProductionBatch, Tool, MachineDetail, PlannedMaintenance, MaintenanceDetail, SparesManagement, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, FGCredit, TraceabilityReport, FAIReport, FAIIndexPart, FAIMaterialProcess, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CustomerComplaint, PreventiveAction, EightDReport, StockRegister, Location, MaterialIssue, MaterialReturn, MaterialReturnedNote, MaterialRequirement, RejectionReturn, RmPicklistIssueDetails, RmPicklistIssueRowInput, RmPicklistDeliveryChallan, RmPicklistDeliveryChallanInput, SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Unit, MaterialStats, SalesStats, EngineeringStats, ProductionStats, QualityStats, TrainingCategory, TrainingItem, TrainingPlan, TrainingAssignment, TrainingRecord, TrainingStats, ExternalTraining, SaveQuotationPayload, SaveCustomerOrderPayload, NotificationPreference, InAppNotificationFeed, DataWipeInfo, BackupConfigInfo, BackupInfo, StockShortage, LastPurchase, Company, CompanyBranding, SkillMatrixField, SkillMatrix, Competency, StockShortageGroups, OutsourcingOrder, OutsourcingInward, LastOutsourcingPurchase, VendorStockGroup, VendorStockVendor, DesignInputReport, DesignInputReportInput, DesignPlanReview, DesignPlanReviewInput, DesignOutputDocument, DesignOutputDocumentInput } from '@/types'
 
 export interface UserOption {
   id: string
@@ -275,7 +275,7 @@ export async function getRoles() {
 /* Lightweight permission-free pickers (any authenticated user) */
 export async function getRoleOptions() {
   const { data } = await api.get('/auth/roles/options')
-  return data.data as { id: string; name: string; slug: string }[]
+  return data.data as { id: string; name: string; slug: string; departmentId: string }[]
 }
 
 export async function getUserOptions() {
@@ -1663,6 +1663,11 @@ export async function updateEcnActionStatus(ecnId: string, actionId: string, sta
 
 /* ─────────── ENGINEERING - PROCESS DETAILS ─────────── */
 
+export async function getDepartmentProcessSteps(params?: Record<string, string>) {
+  const { data } = await api.get('/production/department-process-steps', { params })
+  return data as ApiResponse<DepartmentProcessStep[]> & { meta?: DepartmentProcessStepsMeta }
+}
+
 export async function getProcessDetails(params?: Record<string, string>) {
   const { data } = await api.get('/engineering/process-details', { params })
   return data as ApiResponse<ProcessDetail[]>
@@ -2862,6 +2867,77 @@ export async function updateInAppNotificationSettings(payload: { inAppEnabled: b
   return data.data as { inAppEnabled: boolean }
 }
 
+/* TAT reminders */
+export async function getTatSources() {
+  const { data } = await api.get('/notifications/tat/sources')
+  return data.data as import('@/types').TatReminderSource[]
+}
+
+export async function getTatRecipientOptions() {
+  const { data } = await api.get('/notifications/tat/recipient-options')
+  return data.data as import('@/types').TatRecipientOptions
+}
+
+export async function getTatRules() {
+  const { data } = await api.get('/notifications/tat/rules')
+  return data.data as import('@/types').TatReminderRule[]
+}
+
+export async function createTatRule(payload: Partial<import('@/types').TatReminderRule>) {
+  const { data } = await api.post('/notifications/tat/rules', payload)
+  return data.data as import('@/types').TatReminderRule
+}
+
+export async function updateTatRule(id: string, payload: Partial<import('@/types').TatReminderRule>) {
+  const { data } = await api.patch(`/notifications/tat/rules/${id}`, payload)
+  return data.data as import('@/types').TatReminderRule
+}
+
+export async function deleteTatRule(id: string) {
+  const { data } = await api.delete(`/notifications/tat/rules/${id}`)
+  return data
+}
+
+export async function previewTatRule(id: string) {
+  const { data } = await api.get(`/notifications/tat/rules/${id}/preview`)
+  return data.data as { recipientCount: number; recipients: { id: string; email: string; roleSlug: string }[]; steps: import('@/types').TatReminderStep[]; channels: string[] }
+}
+
+export async function getTatEvents(params?: Record<string, string | number>) {
+  const { data } = await api.get('/notifications/tat/events', { params })
+  return data as { success: boolean; data: import('@/types').TatReminderEvent[]; total: number; page: number; limit: number }
+}
+
+export async function getTatSummary() {
+  const { data } = await api.get('/notifications/tat/events/summary')
+  return data.data as import('@/types').TatReminderSummary
+}
+
+export async function acknowledgeTatEvent(id: string) {
+  const { data } = await api.post(`/notifications/tat/events/${id}/acknowledge`)
+  return data.data as import('@/types').TatReminderEvent
+}
+
+export async function dismissTatEvent(id: string, reason?: string) {
+  const { data } = await api.post(`/notifications/tat/events/${id}/dismiss`, { reason })
+  return data.data as import('@/types').TatReminderEvent
+}
+
+export async function runTatEvaluationNow(ruleId?: string) {
+  const { data } = await api.post('/notifications/tat/run', ruleId ? { ruleId } : {})
+  return data.data as { id?: string; status: string; rulesEvaluated: number; recordsScanned: number; eventsCreated: number; eventsSent: number; eventsFailed: number; eventsResolved: number; durationMs: number }
+}
+
+export async function getTatRuns(limit = 10) {
+  const { data } = await api.get('/notifications/tat/runs', { params: { limit } })
+  return data.data as import('@/types').TatReminderRun[]
+}
+
+export async function exportTatEvents(params?: Record<string, string | number>) {
+  const response = await api.get('/notifications/tat/events/export', { params, responseType: 'blob' })
+  return response.data as Blob
+}
+
 export async function getDataWipeStatus() {
   const { data } = await api.get('/settings/data-wipe')
   return data.data as DataWipeInfo | null
@@ -3279,3 +3355,5 @@ export async function closeSupportTicket(id: number | string) {
 }
 
 export default api
+
+

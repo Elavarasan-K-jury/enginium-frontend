@@ -59,7 +59,7 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
   loading: false,
 
   fetchSupplierScopes: async (params) => {
-    const res = await api.getSupplierScopes(params)
+    const res = await api.getSupplierScopes({ limit: '200', ...params })
     set({ supplierScopes: res.data as SupplierScope[] })
   },
   addSupplierScope: async (data) => {
@@ -77,7 +77,7 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
   },
 
   fetchCustomerSegments: async (params) => {
-    const res = await api.getCustomerSegments(params)
+    const res = await api.getCustomerSegments({ limit: '200', ...params })
     set({ customerSegments: res.data as CustomerSegment[] })
   },
   addCustomerSegment: async (data) => {
@@ -95,7 +95,7 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
   },
 
   fetchMachineTypes: async (params) => {
-    const res = await api.getMachineTypes(params)
+    const res = await api.getMachineTypes({ limit: '200', ...params })
     set({ machineTypes: res.data as MachineType[] })
   },
   addMachineType: async (data) => {
@@ -113,7 +113,7 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
   },
 
   fetchUnits: async (params) => {
-    const res = await api.getUnits(params)
+    const res = await api.getUnits({ limit: '200', ...params })
     set({ units: res.data as Unit[], unitsLoaded: true })
   },
   addUnit: async (data) => {
@@ -157,7 +157,7 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
   },
 
   fetchSkillMatrixFields: async (params) => {
-    set({ skillMatrixFields: (await api.withPickerFallback(api.getSkillMatrixFields(params), api.getSkillMatrixFieldOptions)) as SkillMatrixField[] })
+    set({ skillMatrixFields: (await api.withPickerFallback(api.getSkillMatrixFields({ limit: '200', ...params }), api.getSkillMatrixFieldOptions)) as SkillMatrixField[] })
   },
   addSkillMatrixField: async (data) => {
     const record = await api.createSkillMatrixField(data)

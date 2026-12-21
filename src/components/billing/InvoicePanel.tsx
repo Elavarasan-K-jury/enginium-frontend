@@ -285,6 +285,9 @@ export function InvoicePanel({ paymentId, onClose }: InvoicePanelProps) {
           <p className="mt-3 text-xs text-slate-500">
             Generated {fmtDateTime(new Date().toISOString())}
           </p>
+          <p className="mt-2 text-center text-[9px] italic text-slate-400">
+            This is a system generated document
+          </p>
         </div>
       )}
 

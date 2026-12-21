@@ -18,7 +18,7 @@ interface SelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>
   onChange?: (e: React.ChangeEvent<HTMLSelectElement>) => void
 }
 
-export function Select({ label, error, options, placeholder, className, id, value, disabled, onChange }: SelectProps) {
+export function Select({ label, error, options, placeholder, className = 'w-full', id, value, disabled, onChange }: SelectProps) {
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(-1)
   const [menuStyle, setMenuStyle] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null)
@@ -52,7 +52,7 @@ export function Select({ label, error, options, placeholder, className, id, valu
       const spaceAbove = rect.top - 8
       const desiredHeight = Math.min(240, options.length * 40 + (placeholder ? 40 : 0) + 8)
       const useAbove = spaceBelow < desiredHeight && spaceAbove > spaceBelow
-      const maxHeight = Math.max(120, useAbove ? spaceAbove : spaceBelow)
+      const maxHeight = Math.min(240, Math.max(0, useAbove ? spaceAbove : spaceBelow))
       setMenuStyle({
         top: useAbove ? rect.top - Math.min(desiredHeight, maxHeight) - 4 : rect.bottom + 4,
         left: rect.left,
@@ -126,7 +126,7 @@ export function Select({ label, error, options, placeholder, className, id, valu
           onClick={() => { if (!isDisabled) { setOpen((o) => !o); setHighlight(-1) } }}
           onKeyDown={onKeyDown}
           className={cn(
-            'block w-full rounded-lg border px-3 py-2 text-sm shadow-sm transition-colors text-left',
+            'block rounded-lg border px-3 py-2 text-sm shadow-sm transition-colors text-left',
             'bg-surface text-text-primary border-border focus:border-primary focus:ring-1 focus:ring-primary',
             'disabled:bg-surface-muted disabled:text-text-muted disabled:cursor-default',
             error ? 'border-error' : '',

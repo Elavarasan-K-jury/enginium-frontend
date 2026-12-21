@@ -14,7 +14,7 @@ import { useEngineeringStore } from '@/store/engineeringStore'
 import { useProductionStore } from '@/store/productionStore'
 import { useAuthStore } from '@/store/authStore'
 import { MultiSearchSelect } from '@/components/ui/MultiSearchSelect'
-import { uploadFile } from '@/lib/api'
+import { uploadFile, getDepartmentOptions, getRoleOptions } from '@/lib/api'
 import { toast } from '@/components/ui/Toast'
 import { Eye, Plus, Pencil, Trash2, X, FileText, ChevronDown } from 'lucide-react'
 import { inDateRange, resolveFileUrl } from '@/lib/utils'
@@ -30,6 +30,7 @@ interface ProcessBox {
   id?: string
   key: string
   operationDetail: string; description: string
+  departmentId: string; roleId: string
   ncProgram: string; ncProgramRevision: string; fixtureUsed: string; fixtureIds: string[]; toolList: string; toolIds: string[]; machine: string; alternateMachines: string[]; notes: string
   setupTime: string; machineTime: string
   isFinalInspection: boolean
@@ -51,6 +52,7 @@ const genKey = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toS
 const emptyBox = (): ProcessBox => ({
   key: genKey(),
   operationDetail: '', description: '',
+  departmentId: '', roleId: '',
   ncProgram: '', ncProgramRevision: '', fixtureUsed: '', fixtureIds: [], toolList: '', toolIds: [], machine: '', alternateMachines: [], notes: '',
   setupTime: '', machineTime: '',
   isFinalInspection: false,
@@ -72,7 +74,13 @@ export default function ProcessDetailPage() {
   const { products, processDetails, addProcessDetail, updateProcessDetail, deleteProcessDetail, fetchProducts, fetchProcessDetails } = useEngineeringStore()
   const { tools, fetchTools } = useProductionStore()
   const { fixtureDetails, fetchFixtureDetails } = useProductionStore()
-  useEffect(() => { fetchProducts(); fetchProcessDetails(); fetchTools(); fetchFixtureDetails() }, [])
+  const [deptChoices, setDeptChoices] = useState<{ id: string; name: string; slug: string }[]>([])
+  const [roleChoices, setRoleChoices] = useState<{ id: string; name: string; slug: string; departmentId: string }[]>([])
+  useEffect(() => {
+    fetchProducts(); fetchProcessDetails(); fetchTools(); fetchFixtureDetails()
+    getDepartmentOptions().then(setDeptChoices).catch(() => {})
+    getRoleOptions().then(setRoleChoices).catch(() => {})
+  }, [])
   const [search, setSearch] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -93,6 +101,42 @@ export default function ProcessDetailPage() {
   const toolOpts = tools.map((t) => ({ value: t.id, label: `${t.partNumber}${t.description ? ` - ${t.description}` : ''}` }))
 
   const fixtureOpts = fixtureDetails.map((f) => ({ value: f.id, label: `${f.fixtureId} - ${f.fixtureName}${f.linkedMachine ? ` | ${f.linkedMachine}` : ''}` }))
+
+  const deptOpts = deptChoices.map((d) => ({ value: d.id, label: d.name }))
+
+  function departmentOptionsFor(box: ProcessBox) {
+    const opts = [...deptOpts]
+    if (box.departmentId && !opts.some((o) => o.value === box.departmentId)) {
+      const known = processDetails.find((p) => p.departmentId === box.departmentId)
+      const name = known?.departmentName || 'Archived department'
+      opts.push({ value: box.departmentId, label: `${name}${known?.departmentArchived ? ' (Archived)' : ''}` })
+    }
+    return opts
+  }
+
+  function roleOptionsFor(box: ProcessBox) {
+    const opts = roleChoices
+      .filter((r) => !box.departmentId || r.departmentId === box.departmentId)
+      .map((r) => ({ value: r.id, label: r.name }))
+    if (box.roleId && !opts.some((o) => o.value === box.roleId)) {
+      const known = processDetails.find((p) => p.roleId === box.roleId)
+      const name = known?.roleName || 'Archived role'
+      opts.push({ value: box.roleId, label: `${name}${known?.roleArchived ? ' (Archived)' : ''}` })
+    }
+    return opts
+  }
+
+  function changeBoxDepartment(key: string, departmentId: string) {
+    setForm((prev) => ({
+      ...prev,
+      boxes: prev.boxes.map((b) => (b.key === key ? { ...b, departmentId, roleId: '' } : b)),
+    }))
+  }
+
+  function assignmentLabel(name?: string | null, archived?: boolean) {
+    if (!name) return 'Unassigned'
+    return `${name}${archived ? ' (Archived)' : ''}`
+  }
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
@@ -135,6 +179,7 @@ export default function ProcessDetailPage() {
     const boxErrors: string[] = []
     form.boxes.forEach((b, i) => {
       if (!b.operationDetail.trim()) boxErrors.push(`Process ${i + 1}: Process Details is required`)
+      if (!!b.departmentId !== !!b.roleId) boxErrors.push(`Process ${i + 1}: Department and Role must be selected together`)
     })
     if (!form.productId) e.productId = 'Product Number is required'
     if (boxErrors.length > 0) e.boxes = boxErrors.join('; ')
@@ -153,6 +198,7 @@ export default function ProcessDetailPage() {
     return {
       id: item.id, key: item.id,
       operationDetail: item.operationDetail, description: item.description || '',
+      departmentId: item.departmentId || '', roleId: item.roleId || '',
       ncProgram: item.ncProgram || '', ncProgramRevision: item.ncProgramRevision || '', fixtureUsed: item.fixtureUsed || '', fixtureIds: item.fixtureIds || [],
       toolList: item.toolList || '', toolIds: item.toolIds || [], machine: item.machine || '', alternateMachines: item.alternateMachines || [], notes: item.notes || '',
       setupTime: item.setupTime || '',
@@ -201,6 +247,7 @@ export default function ProcessDetailPage() {
         const payload = {
           productId: form.productId, productNumber: form.productNumber,
           operationDetail: box.operationDetail, description: box.description || null,
+          departmentId: box.departmentId || null, roleId: box.roleId || null,
           revision: form.revision || null, ncProgram: box.ncProgram || null, ncProgramRevision: box.ncProgramRevision || null,
           fixtureUsed: selectedFixtures.length > 0 ? selectedFixtures.map((f) => f.fixtureName).join(', ') : (box.fixtureUsed || null),
           fixtureIds: box.fixtureIds.length > 0 ? box.fixtureIds : null,
@@ -219,8 +266,11 @@ export default function ProcessDetailPage() {
       }
       setShowForm(false)
       toast.success(editId ? 'Process detail updated' : 'Process detail created')
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || 'Failed to save process detail')
+    } catch (err: unknown) {
+      const message = (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message
+        || (err as { message?: string })?.message
+        || 'Failed to save process detail'
+      toast.error(message)
     } finally {
       setUploading(false)
     }
@@ -232,8 +282,11 @@ export default function ProcessDetailPage() {
       await deleteProcessDetail(deleteId)
       setDeleteId(null)
       toast.success('Process detail deleted')
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || 'Failed to delete process detail')
+    } catch (err: unknown) {
+      const message = (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message
+        || (err as { message?: string })?.message
+        || 'Failed to delete process detail'
+      toast.error(message)
     }
   }
 
@@ -392,6 +445,8 @@ export default function ProcessDetailPage() {
                               <table className="w-full text-xs border border-border rounded-lg overflow-hidden">
                                 <thead><tr className="border-b border-border bg-surface">
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Process Details</th>
+                                  <th className="px-3 py-2 text-left font-medium text-text-muted">Department</th>
+                                  <th className="px-3 py-2 text-left font-medium text-text-muted">Role</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Description</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">NC Program</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Fixture Used</th>
@@ -407,6 +462,8 @@ export default function ProcessDetailPage() {
                                   {group.items.map((item) => (
                                     <tr key={item.id} className="hover:bg-sidebar-hover transition-colors">
                                       <td className="px-3 py-2 text-text-primary font-medium">{item.operationDetail}</td>
+                                      <td className="px-3 py-2 text-text-muted whitespace-nowrap">{assignmentLabel(item.departmentName, item.departmentArchived)}</td>
+                                      <td className="px-3 py-2 text-text-muted whitespace-nowrap">{assignmentLabel(item.roleName, item.roleArchived)}</td>
                                       <td className="px-3 py-2 text-text-muted max-w-[160px] truncate" title={item.description || ''}>{item.description || '-'}</td>
                                       <td className="px-3 py-2 text-text-muted">{item.ncProgram || '-'}{item.ncProgramRevision ? ` (${item.ncProgramRevision})` : ''}</td>
                                       <td className="px-3 py-2 text-text-muted">{item.fixtureUsed || '-'}</td>
@@ -496,6 +553,24 @@ export default function ProcessDetailPage() {
                     <Input id={`box-nc-${box.key}`} label="NC Program" placeholder="e.g. O1001" value={box.ncProgram} onChange={(e) => updateBox(box.key, 'ncProgram', e.target.value)} />
                     <Input id={`box-ncr-${box.key}`} label="NC Program Revision" placeholder="e.g. Rev A" value={box.ncProgramRevision} onChange={(e) => updateBox(box.key, 'ncProgramRevision', e.target.value)} />
                     <div className="col-span-2"><Input id={`box-desc-${box.key}`} label="Description" placeholder="Brief description of the operation" value={box.description} onChange={(e) => updateBox(box.key, 'description', e.target.value)} /></div>
+                    <Select
+                      id={`box-dept-${box.key}`}
+                      label="Department"
+                      options={departmentOptionsFor(box)}
+                      placeholder="Select department"
+                      value={box.departmentId}
+                      onChange={(e) => changeBoxDepartment(box.key, e.target.value)}
+                      disabled={mode === 'view'}
+                    />
+                    <Select
+                      id={`box-role-${box.key}`}
+                      label="Role"
+                      options={roleOptionsFor(box)}
+                      placeholder={box.departmentId ? 'Select role' : 'Select department first'}
+                      value={box.roleId}
+                      onChange={(e) => updateBox(box.key, 'roleId', e.target.value)}
+                      disabled={mode === 'view' || !box.departmentId}
+                    />
                     <Input id={`box-fixture-${box.key}`} label="Fixture Used" placeholder="e.g. VMC-3Jaw Chuck" value={box.fixtureUsed} disabled />
                     <div className="col-span-2">
                       <MultiSearchSelect

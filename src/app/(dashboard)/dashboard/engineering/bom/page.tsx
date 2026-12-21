@@ -96,9 +96,6 @@ const toQty = (v: unknown): number | null => {
 
 const roundQty = (v: number): number => Math.round((Number.isFinite(v) ? v : 0) * 10000) / 10000
 
-const fmtList = (v: unknown): string =>
-  Array.isArray(v) ? v.filter(Boolean).join(', ') : typeof v === 'string' ? v : ''
-
 const emptyLine = (): BomLine => ({
   key: genKey(),
   componentPartId: '', componentPartNo: '', componentPartName: '',
@@ -111,13 +108,13 @@ const emptyForm = (): FormData => ({
   subAssemblies: [],
 })
 
-const BOM_RM_CSV_HEADERS = ['Part No', 'Quantity Required']
+const BOM_RM_CSV_HEADERS = ['Part No', 'Quantity Required', 'Make', 'Manufacturing No']
 
 const BOM_RM_CSV_SAMPLE = [
   BOM_RM_CSV_HEADERS.join(','),
-  'RM-AL6061,4',
-  'RM-SS304,2',
-  'RM-BEARING-6204,8',
+  'RM-AL6061,4,Mitsubishi,MN-001',
+  'RM-SS304,2,Jindal,MN-100',
+  'RM-BEARING-6204,8,,',
 ].join('\n')
 
 function parseCsv(text: string): string[][] {
@@ -239,7 +236,7 @@ export default function BOMPage() {
   const [form, setForm] = useState<FormData>(emptyForm())
   const [errors, setErrors] = useState<Errors>({})
   const [saving, setSaving] = useState(false)
-  const [bomImport, setBomImport] = useState<{ fileName: string; rows: { partNo: string; quantity: number }[] } | null>(null)
+  const [bomImport, setBomImport] = useState<{ fileName: string; rows: { partNo: string; quantity: number; make: string; manufacturingNo: string }[] } | null>(null)
   const [bomImportError, setBomImportError] = useState('')
   const [importing, setImporting] = useState(false)
   const [missingRmConfirm, setMissingRmConfirm] = useState<{ matched: number; missing: string[] } | null>(null)
@@ -409,7 +406,6 @@ export default function BOMPage() {
       .filter((item) => !item.subAssemblyId)
       .sort((a, b) => (a.sequenceNo ?? 0) - (b.sequenceNo ?? 0) || String(a.componentPartNo || '').localeCompare(String(b.componentPartNo || '')))
       .map((item) => {
-        const part = parts.find((x) => x.id === item.componentPartId)
         return {
           id: item.id,
           key: item.id,
@@ -419,8 +415,8 @@ export default function BOMPage() {
           revision: item.componentRevision || '',
           quantityRequired: toQty(item.quantityRequired),
           unit: item.unit || '',
-          make: fmtList(part?.make),
-          manufacturingNo: fmtList(part?.manufacturingNo),
+          make: '',
+          manufacturingNo: '',
         }
       })
 
@@ -543,6 +539,18 @@ export default function BOMPage() {
     }))
   }
 
+  function makeOptionsFor(line: BomLine): { value: string; label: string }[] {
+    const p = parts.find((x) => x.id === line.componentPartId)
+    const makes = Array.isArray(p?.make) ? p.make.filter(Boolean) : p?.make ? [p.make] : []
+    return makes.map((m) => ({ value: m, label: m }))
+  }
+
+  function mfgOptionsFor(line: BomLine): { value: string; label: string }[] {
+    const p = parts.find((x) => x.id === line.componentPartId)
+    const mfgs = Array.isArray(p?.manufacturingNo) ? p.manufacturingNo.filter(Boolean) : p?.manufacturingNo ? [p.manufacturingNo] : []
+    return mfgs.map((m) => ({ value: m, label: m }))
+  }
+
   function addLine() {
     setForm((prev) => ({ ...prev, lines: [...prev.lines, emptyLine()] }))
   }
@@ -574,17 +582,19 @@ export default function BOMPage() {
         return
       }
       const normalizeHeader = (value: string) => value.replace(/^\ufeff/, '').trim().toLowerCase().replace(/\s+/g, ' ')
-      const expected = BOM_RM_CSV_HEADERS.map(normalizeHeader)
+      const required = ['Part No', 'Quantity Required'].map(normalizeHeader)
       const headers = rows[0].map(normalizeHeader)
-      const headersMatch = headers.length === expected.length && expected.every((header) => headers.includes(header))
+      const headersMatch = required.every((header) => headers.includes(header))
       if (!headersMatch) {
         setBomImportError(`Column mismatch. Expected headers: ${BOM_RM_CSV_HEADERS.join(', ')}.`)
         return
       }
-      const partIndex = headers.indexOf(expected[0])
-      const qtyIndex = headers.indexOf(expected[1])
+      const partIndex = headers.indexOf(required[0])
+      const qtyIndex = headers.indexOf(required[1])
+      const makeIndex = headers.indexOf(normalizeHeader('Make'))
+      const mfgIndex = headers.indexOf(normalizeHeader('Manufacturing No'))
       const seen = new Set<string>()
-      const parsed: { partNo: string; quantity: number }[] = []
+      const parsed: { partNo: string; quantity: number; make: string; manufacturingNo: string }[] = []
       for (let rowIndex = 1; rowIndex < rows.length; rowIndex++) {
         const row = rows[rowIndex]
         const partNo = (row[partIndex] || '').trim()
@@ -608,7 +618,9 @@ export default function BOMPage() {
           return
         }
         seen.add(key)
-        parsed.push({ partNo, quantity: roundQty(quantity) })
+        const make = makeIndex >= 0 ? (row[makeIndex] || '').trim() : ''
+        const mfg = mfgIndex >= 0 ? (row[mfgIndex] || '').trim() : ''
+        parsed.push({ partNo, quantity: roundQty(quantity), make, manufacturingNo: mfg })
       }
       if (parsed.length === 0) {
         setBomImportError('No data rows found in the CSV.')
@@ -636,8 +648,8 @@ export default function BOMPage() {
           revision: part?.revision || '',
           quantityRequired: row.quantity,
           unit: part?.unit || '',
-          make: fmtList(part?.make),
-          manufacturingNo: fmtList(part?.manufacturingNo),
+          make: row.make || '',
+          manufacturingNo: row.manufacturingNo || '',
           imported: true,
           importMissing: !part,
         }
@@ -676,8 +688,8 @@ export default function BOMPage() {
               componentPartNo: p ? p.partNo : '',
               componentPartName: p ? p.name : '',
               revision: p && p.revision ? p.revision : '',
-              make: fmtList(p?.make),
-              manufacturingNo: fmtList(p?.manufacturingNo),
+              make: '',
+              manufacturingNo: '',
               unit: p?.unit || l.unit,
               importMissing: false,
             }
@@ -821,8 +833,8 @@ export default function BOMPage() {
             componentPartName: part.name,
             revision: part.revision || '',
             unit: part.unit || '',
-            make: fmtList(part.make),
-            manufacturingNo: fmtList(part.manufacturingNo),
+            make: line.make,
+            manufacturingNo: line.manufacturingNo,
             importMissing: false,
           }
         })
@@ -1578,8 +1590,8 @@ ${docNoFooterHtml('engineering.bom')}</body></html>`
                       </div>
                       <Input id={`line-desc-${line.key}`} label="Description" placeholder="Auto-fetched from raw material" value={line.componentPartName} disabled />
                       <Input id={`line-rev-${line.key}`} label="Revision" placeholder="Auto-fetched from raw material" value={line.revision} disabled />
-                      <Input id={`line-make-${line.key}`} label="Make" placeholder="Auto-fetched from raw material" value={line.make} disabled />
-                      <Input id={`line-mfgno-${line.key}`} label="Manufacturing No" placeholder="Auto-fetched from raw material" value={line.manufacturingNo} disabled />
+                      <SearchableSelect id={`line-make-${line.key}`} label="Make" placeholder="Select make..." options={makeOptionsFor(line)} value={line.make} onChange={(v) => updateLine(line.key, 'make', v)} disabled={mode === 'view'} openOnFocus={false} />
+                      <SearchableSelect id={`line-mfgno-${line.key}`} label="Manufacturing No" placeholder="Select manufacturing no..." options={mfgOptionsFor(line)} value={line.manufacturingNo} onChange={(v) => updateLine(line.key, 'manufacturingNo', v)} disabled={mode === 'view'} openOnFocus={false} />
                       <Input id={`line-qty-${line.key}`} label="Quantity for Assembly *" type="number" placeholder="e.g. 4" value={line.quantityRequired ?? ''} onChange={(e) => updateLine(line.key, 'quantityRequired', e.target.value ? parseFloat(e.target.value) : null)} />
                       <UnitSelect id={`line-unit-${line.key}`} label="Unit" value={line.unit} onChange={(value) => updateLine(line.key, 'unit', value)} disabled />
                     </div>

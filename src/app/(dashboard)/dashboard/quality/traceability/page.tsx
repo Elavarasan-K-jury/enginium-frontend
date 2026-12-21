@@ -12,6 +12,9 @@ import { toast } from '@/components/ui/Toast'
 import { fmtQty, resolveFileUrl } from '@/lib/utils'
 import { getBatchTraceabilityReport, searchTraceabilityBatches, getCompany } from '@/lib/api'
 import type { TraceabilityReport } from '@/types'
+import { useVisiblePolling } from '@/hooks/useVisiblePolling'
+import { ProcessProgressBar } from '@/components/production/ProcessProgressBar'
+import { progressStatusTone } from '@/lib/progress'
 
 function SectionCard({
   n, title, subtitle, icon: Icon, count, children,
@@ -58,6 +61,15 @@ export default function TraceabilityPage() {
   const [suggLoading, setSuggLoading] = useState(false)
   const reqId = useRef(0)
   const suggIdRef = useRef(0)
+
+  useVisiblePolling(async () => {
+    const batch = report?.searchedBatch
+    if (!batch) return
+    try {
+      const data = await getBatchTraceabilityReport(batch)
+      if (data.searchedBatch === batch) setReport(data)
+    } catch {}
+  }, 20000, Boolean(report))
 
   async function handleSearch(raw?: string) {
     const batch = String(raw ?? query).trim()
@@ -638,6 +650,7 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
                       <th className="pb-2 pr-3">Route Card</th>
                       <th className="pb-2 pr-3">Seq #</th>
                       <th className="pb-2 pr-3">Operation</th>
+                      <th className="pb-2 pr-3">Progress</th>
                       <th className="pb-2 pr-3">Machine</th>
                       <th className="pb-2 pr-3">Tooling</th>
                       <th className="pb-2 pr-3">Operator</th>
@@ -655,6 +668,14 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
                         <td className="py-2 pr-3 font-mono text-text-muted">{p.routeCardNo}</td>
                         <td className="py-2 pr-3 text-text-primary">{p.sequenceNo}</td>
                         <td className="py-2 pr-3 text-text-primary">{p.operation}</td>
+                        <td className="py-2 pr-3 min-w-[150px]">
+                          <ProcessProgressBar percent={p.progressPercent ?? null} produced={p.producedQty ?? 0} target={p.targetQty ?? null} />
+                          <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-[10px]">
+                            <span className={`inline-flex px-1.5 py-0.5 rounded font-medium ${progressStatusTone(p.status)}`}>{p.status || 'Pending'}</span>
+                            <span className={`inline-flex px-1.5 py-0.5 rounded font-medium ${progressStatusTone(p.qaStatus)}`}>QA: {p.qaStatus || 'Pending'}</span>
+                            <span className={`inline-flex px-1.5 py-0.5 rounded font-medium ${progressStatusTone(p.inspectionStatus || p.inspectionResult)}`}>Insp: {p.inspectionStatus || p.inspectionResult || 'Pending'}</span>
+                          </div>
+                        </td>
                         <td className="py-2 pr-3 text-text-primary">{p.machine}</td>
                         <td className="py-2 pr-3 text-text-muted">{p.tooling}</td>
                         <td className="py-2 pr-3 text-text-primary">{p.operator}</td>

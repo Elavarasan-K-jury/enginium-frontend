@@ -30,6 +30,8 @@ interface FormData {
   drawingRevision: string; processSheet: string; processSheetRevision: string
   approvalStatus: string; sourceOrderNumber: string; sourceCustomer: string
   drawingFileUrl: string; drawingFileName: string; processSheetFileUrl: string; processSheetFileName: string
+  productImageUrl: string; productImageName: string
+  processSheetFiles: { name: string | null; url: string }[]
   rmWeight: string; finishedGoodsWeight: string; scrapWeight: string
 }
 type Errors = Partial<Record<keyof FormData, string>>
@@ -39,6 +41,8 @@ const emptyForm: FormData = {
   drawingRevision: '', processSheet: '', processSheetRevision: '',
   approvalStatus: 'Pending', sourceOrderNumber: '', sourceCustomer: '',
   drawingFileUrl: '', drawingFileName: '', processSheetFileUrl: '', processSheetFileName: '',
+  productImageUrl: '', productImageName: '',
+  processSheetFiles: [],
   rmWeight: '', finishedGoodsWeight: '', scrapWeight: '',
 }
 
@@ -109,6 +113,36 @@ async function handleFile(key: 'drawing' | 'processSheet', file: File) {
       setVal(key === 'drawing' ? 'drawingFileName' : 'processSheetFileName', up.originalName)
     } catch {
       setFileError(`Failed to upload ${key === 'drawing' ? 'drawing' : 'process sheet'}. Please try again.`)
+    }
+  }
+
+  async function handleProcessSheetFiles(files: File[]) {
+    setFileError('')
+    if (!files.length) return
+    try {
+      const uploaded: { name: string | null; url: string }[] = []
+      for (const f of files) {
+        const up = await uploadFile(f)
+        uploaded.push({ name: up.originalName, url: up.url })
+      }
+      setForm((prev) => ({ ...prev, processSheetFiles: [...prev.processSheetFiles, ...uploaded] }))
+    } catch {
+      setFileError('Failed to upload one or more process sheets. Please try again.')
+    }
+  }
+
+  function removeProcessSheetFile(index: number) {
+    setForm((prev) => ({ ...prev, processSheetFiles: prev.processSheetFiles.filter((_, i) => i !== index) }))
+  }
+
+  async function handleImage(file: File) {
+    setFileError('')
+    try {
+      const up = await uploadFile(file)
+      setVal('productImageUrl', up.url)
+      setVal('productImageName', up.originalName)
+    } catch {
+      setFileError('Failed to upload product image. Please try again.')
     }
   }
 
@@ -185,6 +219,12 @@ async function handleFile(key: 'drawing' | 'processSheet', file: File) {
     return ''
   }
 
+  function processSheetFilesFrom(item: ProductDetail): { name: string | null; url: string }[] {
+    if (item.processSheetFiles && item.processSheetFiles.length) return item.processSheetFiles
+    if (item.processSheetFileUrl) return [{ name: item.processSheetFileName || 'Process Sheet', url: item.processSheetFileUrl }]
+    return []
+  }
+
   function openAddRevision(item: ProductDetail) {
     setForm({
       productNo: item.productNo, internalPn: item.internalPn || '', name: item.name, unit: item.unit || 'pcs', revision: nextRevision(item.revision),
@@ -192,7 +232,9 @@ async function handleFile(key: 'drawing' | 'processSheet', file: File) {
       processSheet: item.processSheet || '', processSheetRevision: item.processSheetRevision || '',
       approvalStatus: 'Pending', sourceOrderNumber: '', sourceCustomer: '',
       drawingFileUrl: item.drawingFileUrl || '', drawingFileName: item.drawingFileName || '',
+      productImageUrl: item.productImageUrl || '', productImageName: item.productImageName || '',
       processSheetFileUrl: item.processSheetFileUrl || '', processSheetFileName: item.processSheetFileName || '',
+      processSheetFiles: processSheetFilesFrom(item),
       rmWeight: item.rmWeight != null ? String(item.rmWeight) : '',
       finishedGoodsWeight: item.finishedGoodsWeight != null ? String(item.finishedGoodsWeight) : '',
       scrapWeight: item.scrapWeight != null ? String(item.scrapWeight) : '',
@@ -212,7 +254,9 @@ async function handleFile(key: 'drawing' | 'processSheet', file: File) {
       processSheet: item.processSheet || '', processSheetRevision: item.processSheetRevision || '',
       approvalStatus: item.approvalStatus || 'Pending', sourceOrderNumber: item.sourceOrderNumber || '', sourceCustomer: item.sourceCustomer || '',
       drawingFileUrl: item.drawingFileUrl || '', drawingFileName: item.drawingFileName || '',
+      productImageUrl: item.productImageUrl || '', productImageName: item.productImageName || '',
       processSheetFileUrl: item.processSheetFileUrl || '', processSheetFileName: item.processSheetFileName || '',
+      processSheetFiles: processSheetFilesFrom(item),
       rmWeight: item.rmWeight != null ? String(item.rmWeight) : '',
       finishedGoodsWeight: item.finishedGoodsWeight != null ? String(item.finishedGoodsWeight) : '',
       scrapWeight: item.scrapWeight != null ? String(item.scrapWeight) : '',
@@ -232,7 +276,9 @@ function openView(item: ProductDetail) {
       processSheet: item.processSheet || '', processSheetRevision: item.processSheetRevision || '',
       approvalStatus: item.approvalStatus || 'Pending', sourceOrderNumber: item.sourceOrderNumber || '', sourceCustomer: item.sourceCustomer || '',
       drawingFileUrl: item.drawingFileUrl || '', drawingFileName: item.drawingFileName || '',
+      productImageUrl: item.productImageUrl || '', productImageName: item.productImageName || '',
       processSheetFileUrl: item.processSheetFileUrl || '', processSheetFileName: item.processSheetFileName || '',
+      processSheetFiles: processSheetFilesFrom(item),
       rmWeight: item.rmWeight != null ? String(item.rmWeight) : '',
       finishedGoodsWeight: item.finishedGoodsWeight != null ? String(item.finishedGoodsWeight) : '',
       scrapWeight: item.scrapWeight != null ? String(item.scrapWeight) : '',
@@ -507,6 +553,7 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
               <table className="w-full text-xs">
                 <thead><tr className="border-b border-border">
                   <th className="px-3 py-2 w-8"></th>
+                  <th className="px-3 py-2 text-left font-medium text-text-muted">Image</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Product No</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Internal P/N</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Product Name</th>
@@ -524,6 +571,13 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
                         <tr className={`transition-colors cursor-pointer ${open ? 'bg-sidebar-hover' : 'hover:bg-sidebar-hover'}`} onClick={() => toggleGroup(group.productNo)}>
                           <td className="px-3 py-2">
                             <button onClick={(e) => { e.stopPropagation(); toggleGroup(group.productNo) }} className="p-1 text-text-muted hover:text-primary rounded"><ChevronDown className={`w-4 h-4 transition-transform ${open ? '' : '-rotate-90'}`} /></button>
+                          </td>
+                          <td className="px-3 py-2">
+                            {latest.productImageUrl ? (
+                              <img src={resolveFileUrl(latest.productImageUrl)} alt={latest.name || 'Product'} className="w-10 h-10 rounded-lg border border-border object-cover" />
+                            ) : (
+                              <span className="text-text-muted text-[10px]">-</span>
+                            )}
                           </td>
                           <td className="px-3 py-2 text-text-primary font-medium">{group.productNo}</td>
                           <td className="px-3 py-2 text-text-primary">{latest.internalPn || '-'}</td>
@@ -554,7 +608,7 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Process Sheet</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Process Sheet Rev</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Drawing</th>
-                                  <th className="px-3 py-2 text-left font-medium text-text-muted">Process Sheet File</th>
+                                  <th className="px-3 py-2 text-left font-medium text-text-muted">Process Sheet Files</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Approval</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Status</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Created On</th>
@@ -575,8 +629,10 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
                                         ) : <span className="text-text-muted">-</span>}
                                       </td>
                                       <td className="px-3 py-2">
-                                        {item.processSheetFileUrl ? (
-                                          <a href={resolveFileUrl(item.processSheetFileUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline" title={item.processSheetFileName || 'Open process sheet'}><FileText className="w-3.5 h-3.5" />{item.processSheetFileName || 'Open'}</a>
+                                        {processSheetFilesFrom(item).length > 0 ? (
+                                          <button onClick={() => openView(item)} className="inline-flex items-center gap-1 text-primary hover:underline" title="View process sheets">
+                                            <FileText className="w-3.5 h-3.5" />{processSheetFilesFrom(item).length} file{processSheetFilesFrom(item).length === 1 ? '' : 's'}
+                                          </button>
                                         ) : <span className="text-text-muted">-</span>}
                                       </td>
                                       <td className="px-3 py-2">
@@ -631,6 +687,25 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
         }
       >
         <div className="grid grid-cols-2 gap-x-4 gap-y-4">
+          <div className="col-span-2">
+            <label className="text-[11px] font-medium text-text-muted block mb-1.5">Product Image</label>
+            <div className="flex items-center gap-3">
+              {form.productImageUrl ? (
+                <img src={resolveFileUrl(form.productImageUrl)} alt="Product" className="w-16 h-16 rounded-lg border border-border object-cover" />
+              ) : (
+                <div className="w-16 h-16 rounded-lg border border-dashed border-border flex items-center justify-center text-text-muted"><FileText className="w-6 h-6" /></div>
+              )}
+              {mode !== 'view' && (
+                <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Upload product image">
+                  <Upload className="w-3.5 h-3.5" />{form.productImageName ? 'Change' : 'Upload'}
+                  <input type="file" className="hidden" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImage(f); e.target.value = '' }} />
+                </label>
+              )}
+              {form.productImageName && mode !== 'view' && (
+                <button type="button" onClick={() => { setVal('productImageUrl', ''); setVal('productImageName', '') }} className="text-text-muted hover:text-error" title="Remove image"><X className="w-4 h-4" /></button>
+              )}
+            </div>
+          </div>
           <Input id="productNo" label="Product No *" placeholder="e.g. PRD-001" value={form.productNo} onChange={(e) => setVal('productNo', e.target.value)} error={errors.productNo} disabled={isAddRevision || mode === 'view'} />
           <Input id="internalPn" label="Internal P/N" placeholder="e.g. MT-PN-001" value={form.internalPn} onChange={(e) => setVal('internalPn', e.target.value)} />
           <Input id="name" label="Name *" placeholder="e.g. Brake Assembly" value={form.name} onChange={(e) => setVal('name', e.target.value)} error={errors.name} disabled={isAddRevision || mode === 'view'} />
@@ -664,23 +739,25 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
             <div className="flex-1">
               <Input id="processSheet" label="Process Sheet" placeholder="e.g. PS-001" value={form.processSheet} onChange={(e) => setVal('processSheet', e.target.value)} />
             </div>
-            <div className="pb-0.5">
-              {mode === 'view' ? (
-                form.processSheetFileUrl ? (
-                  <a href={resolveFileUrl(form.processSheetFileUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline" title="Open process sheet"><FileText className="w-3.5 h-3.5" />Open</a>
-                ) : <span className="text-xs text-text-muted">No file</span>
-              ) : (
-                <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Upload process sheet">
-                  <Upload className="w-3.5 h-3.5" />{form.processSheetFileName ? 'Change' : 'Upload'}
-                  <input type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile('processSheet', f); e.target.value = '' }} />
+            {mode !== 'view' && (
+              <div className="pb-0.5">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Upload process sheets (multiple)">
+                  <Upload className="w-3.5 h-3.5" />Upload
+                  <input type="file" multiple className="hidden" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { const files = e.target.files; if (files && files.length) handleProcessSheetFiles(Array.from(files)); e.target.value = '' }} />
                 </label>
-              )}
-            </div>
+              </div>
+            )}
           </div>
-          {form.processSheetFileName && mode !== 'view' && (
-            <div className="flex items-center gap-1.5 -mt-3">
-              <span className="text-[11px] text-text-muted truncate max-w-[180px]">{form.processSheetFileName}</span>
-              <button type="button" onClick={() => { setVal('processSheetFileUrl', ''); setVal('processSheetFileName', '') }} className="text-text-muted hover:text-error"><X className="w-3 h-3" /></button>
+          {form.processSheetFiles.length > 0 && (
+            <div className="space-y-1.5 -mt-2">
+              {form.processSheetFiles.map((f, i) => (
+                <div key={`${f.url}-${i}`} className="flex items-center gap-1.5">
+                  <a href={resolveFileUrl(f.url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline truncate max-w-[240px]" title={f.name || 'Process sheet'}><FileText className="w-3 h-3 shrink-0" />{f.name || 'Process sheet'}</a>
+                  {mode !== 'view' && (
+                    <button type="button" onClick={() => removeProcessSheetFile(i)} className="text-text-muted hover:text-error shrink-0"><X className="w-3 h-3" /></button>
+                  )}
+                </div>
+              ))}
             </div>
           )}
           <Input id="processSheetRevision" label="Process Sheet Revision" placeholder="e.g. Rev A" value={form.processSheetRevision} onChange={(e) => setVal('processSheetRevision', e.target.value)} />

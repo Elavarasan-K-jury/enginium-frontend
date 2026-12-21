@@ -18,7 +18,7 @@ interface Props {
   allowCustom?: boolean
 }
 
-export function MultiSearchSelect({ id, label, options, value, onChange, placeholder = 'Select...', searchPlaceholder = 'Search...', disabled, maxResults = 50, className = '', error, allowCustom }: Props) {
+export function MultiSearchSelect({ id, label, options, value, onChange, placeholder = 'Select...', searchPlaceholder = 'Search...', disabled, className = '', error, allowCustom }: Props) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const rootRef = useRef<HTMLDivElement>(null)
@@ -37,7 +37,6 @@ export function MultiSearchSelect({ id, label, options, value, onChange, placeho
   const available = options
     .filter((o) => !value.includes(o.value))
     .filter((o) => !query || o.label.toLowerCase().includes(query))
-    .slice(0, maxResults)
 
   const selected = value.map((v) => options.find((o) => o.value === v) || { value: v, label: v })
 

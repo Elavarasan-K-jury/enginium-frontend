@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import {
   LayoutDashboard, Users, Building2, ShieldCheck, LogOut, Shield,
   ChevronDown, ChevronRight, Settings, HardDrive,
@@ -11,7 +11,7 @@ import {
   Search, FileText, Box,
   Eye, FileSpreadsheet, Cog, Cpu, Wrench, CheckCircle2,
   PackageSearch, Undo2, MessageSquare, Activity, GraduationCap, Tag, Mail, KeyRound, Database,
-  ClipboardCheck, CreditCard, Factory, FolderOpen, Warehouse,
+  ClipboardCheck, CreditCard, Factory, FolderOpen, Warehouse, BellRing, Clock3,
 } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useLicenseStore } from '@/store/licenseStore'
@@ -59,6 +59,7 @@ const adminItems = [
   { href: '/dashboard/plants', label: 'Plants', icon: Factory, modulePrefix: 'PLANTS', featureKey: '' },
   { href: '/dashboard/roles', label: 'Roles', icon: ShieldCheck, modulePrefix: 'ROLES', featureKey: '' },
   { href: '/dashboard/permissions', label: 'Permissions', icon: KeyRound, modulePrefix: 'PERMISSIONS', featureKey: '' },
+  { href: '/dashboard/tat-alerts', label: 'TAT Alerts', icon: BellRing, modulePrefix: 'TAT_REMINDER', featureKey: '', anyOf: ['TAT_REMINDER_VIEW', 'TAT_REMINDER_VIEW_ALL'] },
   { href: '/dashboard/activity-logs', label: 'Activity Logs', icon: Activity, modulePrefix: 'AUDIT_LOGS', featureKey: '' },
   { href: '/dashboard/audit-logs', label: 'Login Logs', icon: Shield, modulePrefix: 'AUDIT_LOGS', featureKey: '' },
 ]
@@ -107,6 +108,7 @@ const productionItems: NavItem[] = [
   { href: '/dashboard/production/wip', label: 'Work In Progress', icon: PackageSearch, modulePrefix: 'PRODUCTION', featureKey: 'wip', anyOf: ['PRODUCTION_ROUTE_CARD_VIEW'] },
   { href: '/dashboard/production/batches', label: 'Batches', icon: Layers, modulePrefix: 'BATCHMANAGEMENT', featureKey: 'batches' },
   { href: '/dashboard/production/route-card', label: 'Route Card', icon: ClipboardList, modulePrefix: 'PRODUCTION_ROUTE_CARD', featureKey: 'route_card' },
+  { href: '/dashboard/production/department-process-steps', label: 'Department Process Steps', icon: ClipboardCheck, modulePrefix: 'PRODUCTION_DEPARTMENT_PROCESS_STEPS', featureKey: 'department_process_steps', anyOf: ['PRODUCTION_DEPARTMENT_PROCESS_STEPS_VIEW', 'PRODUCTION_DEPARTMENT_PROCESS_STEPS_VIEW_ALL'] },
   { href: '/dashboard/production/material-requisition', label: 'Material Requisition', icon: PackageSearch, modulePrefix: 'MATERIAL_REQUIREMENTS', featureKey: 'material_requisition' },
   { href: '/dashboard/production/material-returned-note', label: 'Material Returned Note', icon: Undo2, modulePrefix: 'MATERIAL_RETURNED_NOTES', featureKey: 'material_returned_note' },
   { href: '/dashboard/production/machine-schedule', label: 'Machine Schedule', icon: Settings, modulePrefix: 'PRODUCTION_MACHINE_SCHEDULE', featureKey: 'machine_schedule' },
@@ -161,6 +163,7 @@ const settingsItems = [
   { href: '/dashboard/settings/skill-matrix-field', label: 'Matrix Skills', icon: Layers, modulePrefix: 'SETTINGS_SKILL_MATRIX_FIELD', featureKey: 'skill_matrix_fields' },
   { href: '/dashboard/settings/purchase-order-terms', label: 'Purchase Order Terms', icon: FileText, modulePrefix: 'PURCHASE_ORDERS', featureKey: '' },
   { href: '/dashboard/settings/notification', label: 'Notifications', icon: Mail, modulePrefix: 'SETTINGS_NOTIFICATION', featureKey: '' },
+  { href: '/dashboard/settings/tat-reminders', label: 'TAT Reminders', icon: Clock3, modulePrefix: 'TAT_REMINDER', featureKey: '', anyOf: ['TAT_REMINDER_CREATE', 'TAT_REMINDER_EDIT', 'TAT_REMINDER_VIEW_ALL'] },
 ]
 
 export function Sidebar() {
@@ -174,17 +177,8 @@ export function Sidebar() {
   const multiLevelOrg = useCapabilityStore((s) => s.multiLevelOrg)
   const hasRBAC = isSuperAdmin() || canManageRBAC()
   const { getName } = useFeatureNames()
-  const [salesOpen, setSalesOpen] = useState(true)
-  const [designOpen, setDesignOpen] = useState(true)
-  const [engineeringOpen, setEngineeringOpen] = useState(true)
-  const [adminOpen, setAdminOpen] = useState(true)
-  const [sysConfigOpen, setSysConfigOpen] = useState(true)
-  const [materialOpen, setMaterialOpen] = useState(true)
-  const [productionOpen, setProductionOpen] = useState(true)
-  const [maintenanceOpen, setMaintenanceOpen] = useState(true)
-  const [qualityOpen, setQualityOpen] = useState(true)
-  const [trainingOpen, setTrainingOpen] = useState(true)
-  const [settingsOpen, setSettingsOpen] = useState(true)
+  const [hoveredSection, setHoveredSection] = useState<string | null>(null)
+  const [pinnedSection, setPinnedSection] = useState<string | null>(null)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
   const [plantLabel, setPlantLabel] = useState('Plants')
 
@@ -287,6 +281,38 @@ export function Sidebar() {
     pathname === item.href || pathname.startsWith(item.href + '/')
   )
 
+  const activeSection = inSales ? 'sales'
+    : inDesign ? 'design'
+    : inEngineering ? 'engineering'
+    : inAdmin ? 'admin'
+    : inSys ? 'sys'
+    : inMaterial ? 'material'
+    : inProduction ? 'production'
+    : inMaintenance ? 'maintenance'
+    : inQuality ? 'quality'
+    : inTraining ? 'training'
+    : inSettings ? 'settings'
+    : null
+  const openSection = hoveredSection ?? activeSection ?? pinnedSection
+  function toggleSection(key: string) {
+    setPinnedSection((prev) => (prev === key ? null : key))
+  }
+  const hoverCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  function handleSectionEnter(key: string) {
+    if (hoverCloseTimer.current) {
+      clearTimeout(hoverCloseTimer.current)
+      hoverCloseTimer.current = null
+    }
+    setHoveredSection(key)
+  }
+  function handleSectionLeave() {
+    if (hoverCloseTimer.current) clearTimeout(hoverCloseTimer.current)
+    hoverCloseTimer.current = setTimeout(() => {
+      setHoveredSection(null)
+      hoverCloseTimer.current = null
+    }, 150)
+  }
+
   return (
     <aside className="w-80 bg-sidebar text-text-primary flex flex-col h-screen sticky top-0 border-r border-border relative z-10">
       <div
@@ -330,19 +356,19 @@ export function Sidebar() {
         )}
 
         {visibleSales.length > 0 && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('sales')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setSalesOpen(!salesOpen)}
+              onClick={() => toggleSection('sales')}
               className={sectionCls(inSales)}
             >
               <div className="flex items-center gap-2.5">
                 <FileText className="w-4 h-4" />
                 {getName('section_sales')}
               </div>
-              {salesOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'sales' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {salesOpen && (
+            {openSection === 'sales' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {visibleSales.map((item) => {
                   const Icon = item.icon
@@ -360,23 +386,23 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {visibleDesign.length > 0 && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('design')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setDesignOpen(!designOpen)}
+              onClick={() => toggleSection('design')}
               className={sectionCls(inDesign)}
             >
               <div className="flex items-center gap-2.5">
                 <ClipboardCheck className="w-4 h-4" />
                 {getName('section_design')}
               </div>
-              {designOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'design' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {designOpen && (
+            {openSection === 'design' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {visibleDesign.map((item) => {
                   const Icon = item.icon
@@ -390,23 +416,23 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {visibleEngineering.length > 0 && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('engineering')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setEngineeringOpen(!engineeringOpen)}
+              onClick={() => toggleSection('engineering')}
               className={sectionCls(inEngineering)}
             >
               <div className="flex items-center gap-2.5">
                 <Cpu className="w-4 h-4" />
                 {getName('section_engineering')}
               </div>
-              {engineeringOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'engineering' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {engineeringOpen && (
+            {openSection === 'engineering' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {visibleEngineering.map((item) => {
                   const Icon = item.icon
@@ -424,23 +450,23 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {visibleMaterial.length > 0 && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('material')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setMaterialOpen(!materialOpen)}
+              onClick={() => toggleSection('material')}
               className={sectionCls(inMaterial)}
             >
               <div className="flex items-center gap-2.5">
                 <Box className="w-4 h-4" />
                 {getName('section_material')}
               </div>
-              {materialOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'material' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {materialOpen && (
+            {openSection === 'material' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {visibleMaterial.map((item) => {
                   const Icon = item.icon
@@ -458,23 +484,23 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {visibleProduction.length > 0 && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('production')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setProductionOpen(!productionOpen)}
+              onClick={() => toggleSection('production')}
               className={sectionCls(inProduction)}
             >
               <div className="flex items-center gap-2.5">
                 <Wrench className="w-4 h-4" />
                 {getName('section_production')}
               </div>
-              {productionOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'production' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {productionOpen && (
+            {openSection === 'production' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {visibleProduction.map((item) => {
                   const Icon = item.icon
@@ -492,23 +518,23 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {visibleMaintenance.length > 0 && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('maintenance')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setMaintenanceOpen(!maintenanceOpen)}
+              onClick={() => toggleSection('maintenance')}
               className={sectionCls(inMaintenance)}
             >
               <div className="flex items-center gap-2.5">
                 <Settings className="w-4 h-4" />
                 {getName('section_maintenance')}
               </div>
-              {maintenanceOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'maintenance' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {maintenanceOpen && (
+            {openSection === 'maintenance' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {visibleMaintenance.map((item) => {
                   const Icon = item.icon
@@ -526,23 +552,23 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {visibleQuality.length > 0 && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('quality')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setQualityOpen(!qualityOpen)}
+              onClick={() => toggleSection('quality')}
               className={sectionCls(inQuality)}
             >
               <div className="flex items-center gap-2.5">
                 <ClipboardList className="w-4 h-4" />
                 {getName('section_quality')}
               </div>
-              {qualityOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'quality' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {qualityOpen && (
+            {openSection === 'quality' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {visibleQuality.map((item) => {
                   const Icon = item.icon
@@ -560,23 +586,23 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {visibleTraining.length > 0 && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('training')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setTrainingOpen(!trainingOpen)}
+              onClick={() => toggleSection('training')}
               className={sectionCls(inTraining)}
             >
               <div className="flex items-center gap-2.5">
                 <GraduationCap className="w-4 h-4" />
                 {getName('section_training')}
               </div>
-              {trainingOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'training' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {trainingOpen && (
+            {openSection === 'training' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {visibleTraining.map((item) => {
                   const Icon = item.icon
@@ -594,23 +620,23 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {visibleAdmin.length > 0 && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('admin')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setAdminOpen(!adminOpen)}
+              onClick={() => toggleSection('admin')}
               className={sectionCls(inAdmin)}
             >
               <div className="flex items-center gap-2.5">
                 <Settings className="w-4 h-4" />
                 {getName('section_admin')}
               </div>
-              {adminOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'admin' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {adminOpen && (
+            {openSection === 'admin' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {visibleAdmin.map((item) => {
                   const Icon = item.icon
@@ -628,23 +654,23 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {sa && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('sys')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setSysConfigOpen(!sysConfigOpen)}
+              onClick={() => toggleSection('sys')}
               className={sectionCls(inSys)}
             >
               <div className="flex items-center gap-2.5">
                 <Settings className="w-4 h-4" />
                 System Configuration
               </div>
-              {sysConfigOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'sys' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {sysConfigOpen && (
+            {openSection === 'sys' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {sysConfigItems.map((item) => {
                   const Icon = item.icon
@@ -662,23 +688,23 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {visibleSettings.length > 0 && (
-          <>
+          <div onMouseEnter={() => handleSectionEnter('settings')} onMouseLeave={handleSectionLeave}>
             <button
-              onClick={() => setSettingsOpen(!settingsOpen)}
+              onClick={() => toggleSection('settings')}
               className={sectionCls(inSettings)}
             >
               <div className="flex items-center gap-2.5">
                 <Settings className="w-4 h-4" />
                 {getName('section_settings')}
               </div>
-              {settingsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {openSection === 'settings' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
 
-            {settingsOpen && (
+            {openSection === 'settings' && (
               <div className="ml-1 my-1 space-y-0.5">
                 {visibleSettings.map((item) => {
                   const Icon = item.icon
@@ -696,7 +722,7 @@ export function Sidebar() {
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
       </nav>
 

@@ -15,6 +15,7 @@ import { useEngineeringStore } from '@/store/engineeringStore'
 import { useAuthStore } from '@/store/authStore'
 import { FilterBar } from '@/components/ui/FilterBar'
 import InspectionMatrix, { isOutOfTolerance } from '@/components/ui/InspectionMatrix'
+import { InspectionGroup } from '@/components/quality/InspectionGroup'
 import type { MatrixReading } from '@/components/ui/InspectionMatrix'
 import { Eye, Pencil, Trash2, ClipboardCheck, Plus, Info, AlertTriangle } from 'lucide-react'
 import { inDateRange, fmtQty } from '@/lib/utils'
@@ -69,7 +70,7 @@ export default function IncomingInspectionPage() {
   const { getName } = useFeatureNames()
   const authUser = useAuthStore((s) => s.user)
   const authName = authUser ? `${authUser.firstName || ''} ${authUser.lastName || ''}`.trim() : ''
-  useEffect(() => { fetchParts(); fetchSuppliers(); fetchMaterialInwards({ limit: '500' }); fetchQualityPlans({ limit: '200' }); fetchIncomingInspections() }, [])
+  useEffect(() => { fetchParts(); fetchSuppliers(); fetchMaterialInwards({ limit: '500' }); fetchQualityPlans({ limit: '200' }); fetchIncomingInspections();  }, [])
   const [search, setSearch] = useState('')
   const [pendingSearch, setPendingSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -78,6 +79,8 @@ export default function IncomingInspectionPage() {
   const [dateTo, setDateTo] = useState('')
   const [result, setResult] = useState('')
   const [selectedSupplier, setSelectedSupplier] = useState('')
+  const [selectedProductNo, setSelectedProductNo] = useState('')
+  const [groupBy, setGroupBy] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [mode, setMode] = useState<'view' | 'edit' | 'create'>('create')
@@ -253,6 +256,18 @@ export default function IncomingInspectionPage() {
     () => parts.map((p) => ({ value: p.partNo, label: `[Part] ${p.partNo} - ${p.name}` })),
     [parts]
   )
+  const productOpts = useMemo(() => {
+    const seen = new Set<string>()
+    const out: { value: string; label: string }[] = []
+    for (const r of inspectionRows) {
+      const no = r.partNumber
+      if (!no || seen.has(no)) continue
+      seen.add(no)
+      const part = parts.find((p) => p.partNo === no)
+      out.push({ value: no, label: part ? `${no} - ${part.name}` : no })
+    }
+    return out
+  }, [inspectionRows, parts])
   const norm = (s: string) => (s || '').trim().toLowerCase()
   const qpOptsFor = useMemo(() => (partNo: string) => {
     const n = norm(partNo)
@@ -276,13 +291,14 @@ export default function IncomingInspectionPage() {
         inDateRange(i.date, dateFrom, dateTo) &&
         (!result || i.result === result) &&
         (!selectedSupplier || i.supplierName === selectedSupplier) &&
+        (!selectedProductNo || i.partNumber === selectedProductNo) &&
         (!q ||
           i.inspectionNo.toLowerCase().includes(q) ||
           i.supplierName.toLowerCase().includes(q) ||
           i.partNumber.toLowerCase().includes(q) ||
           i.orderNumber.toLowerCase().includes(q))
     )
-  }, [inspectionRows, search, dateFrom, dateTo, result, selectedSupplier])
+  }, [inspectionRows, search, dateFrom, dateTo, result, selectedSupplier, selectedProductNo])
 
   const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)))
   const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
@@ -703,7 +719,7 @@ function openView(item: typeof incomingInspections[0]) {
             dateTo={dateTo}
             onDateFromChange={setDateFrom}
             onDateToChange={setDateTo}
-            onReset={() => { setSearch(''); setDateFrom(''); setDateTo(''); setResult(''); setSelectedSupplier('') }}
+            onReset={() => { setSearch(''); setDateFrom(''); setDateTo(''); setResult(''); setSelectedSupplier(''); setSelectedProductNo('') }}
             count={filtered.length}
           >
             <div>
@@ -721,6 +737,13 @@ function openView(item: typeof incomingInspections[0]) {
               <label className="block text-[11px] font-medium text-text-muted mb-1">Result</label>
               <Select className="w-44" options={[{ value: '', label: 'All Results' }, ...resultOpts]} value={result} onChange={(e) => setResult(e.target.value)} />
             </div>
+            <div>
+              <label className="block text-[11px] font-medium text-text-muted mb-1">Product</label>
+              <Select className="w-56" options={[{ value: '', label: 'All Products' }, ...productOpts]} value={selectedProductNo} onChange={(e) => setSelectedProductNo(e.target.value)} />
+            </div>
+            <button type="button" onClick={() => setGroupBy((v) => !v)} className={`self-end px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${groupBy ? 'bg-primary text-white border-primary' : 'bg-surface text-text-muted border-border hover:text-text-primary'}`}>
+              Group by Product
+            </button>
           </FilterBar>
 
           {filtered.length === 0 ? (
@@ -742,7 +765,13 @@ function openView(item: typeof incomingInspections[0]) {
                   <th className="px-3 py-2 text-right font-medium text-text-muted">Actions</th>
                 </tr></thead>
                 <tbody className="divide-y divide-border">
-                  {paged.map((item) => (
+                  <InspectionGroup
+                    rows={paged}
+                    groupBy={groupBy}
+                    colSpan={11}
+                    getKey={(item) => item.partNumber || ''}
+                    getLabel={(key, count) => (<span>{key} <span className="font-normal text-text-muted">({count})</span></span>)}
+                    renderRow={(item) => (
                     <tr key={item.key} className="hover:bg-sidebar-hover transition-colors">
                       <td className="px-3 py-2 text-text-primary font-medium">{item.inspectionNo || '-'}</td>
                       <td className="px-3 py-2 text-text-muted">{item.date ? item.date.slice(0, 10) : '-'}</td>
@@ -770,7 +799,8 @@ function openView(item: typeof incomingInspections[0]) {
                         )}
                       </td>
                     </tr>
-                  ))}
+                  )}
+                  />
                 </tbody>
               </table>
             </div>

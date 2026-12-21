@@ -18,13 +18,16 @@ import { useAuthStore } from '@/store/authStore'
 import { DocumentViewer } from '@/components/ui/DocumentViewer'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { Eye, Plus, Pencil, Trash2, ChevronDown, Printer } from 'lucide-react'
-import { inDateRange, resolveFileUrl } from '@/lib/utils'
+import { fmtQty, inDateRange, resolveFileUrl } from '@/lib/utils'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
 import { DeleteConfirmModal } from '@/components/ui/DeleteConfirmModal'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
 import type { RouteCard, RouteCardLine, LogEntry, SaleInvoice, Company } from '@/types'
 import { Pagination } from '@/components/ui/Pagination'
 import { toast } from '@/components/ui/Toast'
+import { useVisiblePolling } from '@/hooks/useVisiblePolling'
+import { ProcessProgressBar } from '@/components/production/ProcessProgressBar'
+import { formatProgressDateTime, formatProgressDuration, progressLineFor, progressStatusTone } from '@/lib/progress'
 
 function errorMessage(err: unknown, fallback: string) {
   if (typeof err === 'object' && err !== null && 'response' in err) {
@@ -38,7 +41,7 @@ import { updateRouteCardLine, getInprocessInspections, getFinalInspections, getL
 import type { InprocessInspection, InspectionReading, FinalInspection } from '@/types'
 
 interface LineForm {
-  id: string; key: string; processId: string; sequenceNo: number; operationDetail: string; description: string; fixtureUsed: string; fixtureIds: string[]; toolList: string; toolIds: string[]; machineAssigned: string; alternateMachines: string[]; setupTime: string; machineTime: string; ncProgram: string; operationImages: string[]; status: string; acceptedQty: string; rejectedQty: string; rejectionRemarks: string; nonConformingQty: string; nonConformingRemarks: string; originalStatus?: string; isFinalInspection: boolean
+  id: string; key: string; processId: string; sequenceNo: number; departmentId: string | null; roleId: string | null; operationDetail: string; description: string; fixtureUsed: string; fixtureIds: string[]; toolList: string; toolIds: string[]; machineAssigned: string; alternateMachines: string[]; setupTime: string; machineTime: string; ncProgram: string; operationImages: string[]; status: string; acceptedQty: string; rejectedQty: string; rejectionRemarks: string; nonConformingQty: string; nonConformingRemarks: string; originalStatus?: string; isFinalInspection: boolean
 }
 
 interface FormData {
@@ -49,7 +52,7 @@ type Errors = Record<string, string>
 
 const emptyLine = (): LineForm => ({
   id: '', key: crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-  processId: '', sequenceNo: 0, operationDetail: '', description: '', fixtureUsed: '', fixtureIds: [], toolList: '',
+  processId: '', sequenceNo: 0, departmentId: null, roleId: null, operationDetail: '', description: '', fixtureUsed: '', fixtureIds: [], toolList: '',
   machineAssigned: '', alternateMachines: [], toolIds: [], setupTime: '', machineTime: '', ncProgram: '', operationImages: [], status: 'Pending',
   acceptedQty: '', rejectedQty: '', rejectionRemarks: '', nonConformingQty: '', nonConformingRemarks: '',
   isFinalInspection: false,
@@ -120,6 +123,7 @@ export default function RouteCardPage() {
 
   const editRc = editId ? routeCards.find((rc) => rc.id === editId) : null
   const editWoId = editRc?.workOrderId || null
+  useVisiblePolling(() => fetchRouteCards({ refresh: String(Date.now()) }), 20000, showForm && mode === 'view')
   const rcBatchKeys = new Set<string>()
   routeCards.forEach((rc) => {
     if (rc.batchId) rcBatchKeys.add(rc.batchId)
@@ -220,6 +224,8 @@ export default function RouteCardPage() {
       ...emptyLine(),
       sequenceNo,
       processId: p.id,
+      departmentId: p.departmentId || null,
+      roleId: p.roleId || null,
       operationDetail: p.operationDetail,
       description: p.description || '',
       fixtureUsed: p.fixtureUsed || '', fixtureIds: p.fixtureIds || [],
@@ -490,7 +496,7 @@ function openEdit(item: RouteCard & { line?: typeof routeCardLines[0] | null }) 
       dateCreated: item.dateCreated || '',
       lines: lines.length > 0
         ? lines.map((l) => ({
-            id: l.id, key: l.id, processId: '', sequenceNo: l.sequenceNo, operationDetail: l.operationDetail,
+            id: l.id, key: l.id, processId: '', sequenceNo: l.sequenceNo, departmentId: l.departmentId || null, roleId: l.roleId || null, operationDetail: l.operationDetail,
             description: l.description || '', fixtureUsed: l.fixtureUsed || '', fixtureIds: l.fixtureIds || [], toolList: l.toolList || '', toolIds: l.toolIds || [],
             machineAssigned: l.machineAssigned || '', alternateMachines: l.alternateMachines || [], setupTime: l.setupTime || '',
             machineTime: l.machineTime || '', ncProgram: l.ncProgram || '',
@@ -518,7 +524,7 @@ function openView(item: RouteCard & { line?: typeof routeCardLines[0] | null }) 
       dateCreated: item.dateCreated || '',
       lines: lines.length > 0
         ? lines.map((l) => ({
-            id: l.id, key: l.id, processId: '', sequenceNo: l.sequenceNo, operationDetail: l.operationDetail,
+            id: l.id, key: l.id, processId: '', sequenceNo: l.sequenceNo, departmentId: l.departmentId || null, roleId: l.roleId || null, operationDetail: l.operationDetail,
             description: l.description || '', fixtureUsed: l.fixtureUsed || '', fixtureIds: l.fixtureIds || [], toolList: l.toolList || '', toolIds: l.toolIds || [],
             machineAssigned: l.machineAssigned || '', alternateMachines: l.alternateMachines || [], setupTime: l.setupTime || '',
             machineTime: l.machineTime || '', ncProgram: l.ncProgram || '',
@@ -533,6 +539,7 @@ function openView(item: RouteCard & { line?: typeof routeCardLines[0] | null }) 
     setErrors({})
     setEditId(item.id)
     setShowForm(true)
+    fetchRouteCards({ refresh: String(Date.now()) }).catch(() => {})
   }
 
   async function handleSave() {
@@ -558,7 +565,7 @@ function openView(item: RouteCard & { line?: typeof routeCardLines[0] | null }) 
       }
       const lines = form.lines.map((l, i) => ({
         id: l.id || undefined,
-        sequenceNo: i + 1, operationDetail: l.operationDetail,
+        sequenceNo: i + 1, departmentId: l.departmentId || null, roleId: l.roleId || null, operationDetail: l.operationDetail,
         description: l.description || null, fixtureUsed: l.fixtureUsed || null,
         fixtureIds: l.fixtureIds.length > 0 ? l.fixtureIds : null, toolList: l.toolList || null,
         machineAssigned: l.machineAssigned || null,
@@ -940,6 +947,8 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
   function openLineEdit(routeCardId: string, line: RouteCardLine) {
     setEditingLine({ routeCardId, line })
     setLineForm({
+      departmentId: line.departmentId || null,
+      roleId: line.roleId || null,
       operationDetail: line.operationDetail || '',
       description: line.description || '',
       machineAssigned: line.machineAssigned || '',
@@ -1242,6 +1251,22 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
             <p className="text-[11px] text-text-muted mt-3">Product Number/Name and date are fetched from the selected Work Order.</p>
           </div>
 
+          {mode === 'view' && editRc?.progress && (
+            <div className="rounded-lg border border-border bg-background/50 p-3">
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <h3 className="text-xs font-semibold text-text-primary">Process Progress</h3>
+                <span className="text-[11px] text-text-muted">
+                  {editRc.progress.completedProcesses} / {editRc.progress.totalProcesses} processes completed
+                </span>
+              </div>
+              <ProcessProgressBar percent={editRc.progress.progressPercent} />
+              <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+                <div className="text-text-muted">Current: <span className="text-text-primary font-medium">{editRc.progress.currentProcess || 'All processes completed'}</span></div>
+                <div className="text-text-muted">Next: <span className="text-text-primary font-medium">{editRc.progress.nextProcess || '—'}</span></div>
+              </div>
+            </div>
+          )}
+
           <div>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-xs font-semibold text-text-primary">Operations / Lines</h3>
@@ -1257,15 +1282,81 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
                 <p className="text-xs text-text-muted">{form.productId ? 'No operations added yet. Pick one from the dropdown above.' : 'Select a product first, then add its operations from the dropdown.'}</p>
               )}
               {form.lines.map((line, idx) => (
-                <div key={line.key} className="p-3 rounded-lg border border-border bg-background/50">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-xs text-text-muted font-medium">Operation #{idx + 1}{line.isFinalInspection && <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-warning/10 text-warning">Final Inspection</span>}</p>
+                <div key={line.key} className={`rounded-lg border border-border bg-background/50 ${mode === 'view' ? 'overflow-hidden' : 'p-3'}`}>
+                  <div className={mode === 'view' ? 'flex items-center justify-between gap-3 border-b border-border bg-surface-muted/40 px-4 py-3' : 'mb-2 flex items-center justify-between gap-3'}>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {mode === 'view' && (
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-[11px] font-semibold text-primary">{String(idx + 1).padStart(2, '0')}</span>
+                      )}
+                      <div className="min-w-0">
+                        <p className={mode === 'view' ? 'text-sm font-semibold leading-snug text-text-primary' : 'text-xs font-medium text-text-muted'}>
+                          {mode === 'view' ? (line.operationDetail || `Operation #${idx + 1}`) : `Operation #${idx + 1}`}
+                        </p>
+                        {mode === 'view' && <p className="mt-0.5 text-[11px] text-text-muted">Operation #{idx + 1}</p>}
+                      </div>
+                      {line.isFinalInspection && (
+                        <span className="inline-flex shrink-0 items-center rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning">Final Inspection</span>
+                      )}
+                    </div>
                     {mode === 'view' && (
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${line.status === 'Completed' ? 'bg-success/10 text-success' : line.status === 'In Progress' ? 'bg-warning/10 text-warning' : line.status === 'On Hold' ? 'bg-error/10 text-error' : 'bg-text-muted/10 text-text-muted'}`}>{line.status || 'Pending'}</span>
+                      <span className={`inline-flex shrink-0 items-center rounded px-2 py-0.5 text-[11px] font-medium ${line.status === 'Completed' ? 'bg-success/10 text-success' : line.status === 'In Progress' ? 'bg-warning/10 text-warning' : line.status === 'On Hold' ? 'bg-error/10 text-error' : 'bg-text-muted/10 text-text-muted'}`}>{line.status || 'Pending'}</span>
                     )}
                   </div>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                    <Input id={`line-op-${line.key}`} label="Operation Detail" placeholder="e.g. CNC Turning" value={line.operationDetail} disabled />
+                  <div className={mode === 'view' ? 'space-y-4 p-4' : ''}>
+                    {mode === 'view' && (() => {
+                      const progress = progressLineFor(editRc, line.operationDetail)
+                      if (!progress) return null
+                      return (
+                        <div className="overflow-hidden rounded-lg border border-border bg-surface">
+                          <div className="border-b border-border px-3 py-2.5">
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">Process Progress</p>
+                              <span className="text-xs font-semibold text-text-primary">{progress.progressPercent != null ? `${progress.progressPercent}%` : '-'}</span>
+                            </div>
+                            <ProcessProgressBar percent={progress.progressPercent} className="mt-2" />
+                            <p className="mt-1.5 text-[11px] text-text-muted">
+                              Produced <span className="font-medium text-text-primary">{fmtQty(progress.producedQty)}</span> / Target <span className="font-medium text-text-primary">{progress.targetQty != null ? fmtQty(progress.targetQty) : '-'}</span>
+                            </p>
+                          </div>
+                          <div className="space-y-2 p-3">
+                            <div className="grid grid-cols-4 gap-2">
+                              <div className="min-w-0 rounded-md border border-border bg-background px-2.5 py-2">
+                                <p className="text-[10px] font-medium uppercase tracking-wide text-text-muted">Accepted</p>
+                                <p className="mt-1 truncate text-sm font-semibold text-success">{progress.acceptedQty}</p>
+                              </div>
+                              <div className="min-w-0 rounded-md border border-border bg-background px-2.5 py-2">
+                                <p className="text-[10px] font-medium uppercase tracking-wide text-text-muted">Rejected</p>
+                                <p className="mt-1 truncate text-sm font-semibold text-error">{progress.rejectedQty}</p>
+                              </div>
+                              <div className="min-w-0 rounded-md border border-border bg-background px-2.5 py-2">
+                                <p className="text-[10px] font-medium uppercase tracking-wide text-text-muted">QA</p>
+                                <span className={`mt-1 inline-flex max-w-full truncate rounded px-1.5 py-0.5 text-[11px] font-medium ${progressStatusTone(progress.qaStatus)}`}>{progress.qaStatus}</span>
+                              </div>
+                              <div className="min-w-0 rounded-md border border-border bg-background px-2.5 py-2">
+                                <p className="text-[10px] font-medium uppercase tracking-wide text-text-muted">Inspection</p>
+                                <span className={`mt-1 inline-flex max-w-full truncate rounded px-1.5 py-0.5 text-[11px] font-medium ${progressStatusTone(progress.inspectionStatus || progress.inspectionResult)}`}>{progress.inspectionStatus || progress.inspectionResult || 'Pending'}</span>
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2">
+                              <div className="min-w-0 rounded-md border border-border bg-background px-2.5 py-2">
+                                <p className="text-[10px] font-medium uppercase tracking-wide text-text-muted">Started</p>
+                                <p className="mt-1 truncate text-[11px] font-medium text-text-primary" title={formatProgressDateTime(progress.startedAt)}>{formatProgressDateTime(progress.startedAt)}</p>
+                              </div>
+                              <div className="min-w-0 rounded-md border border-border bg-background px-2.5 py-2">
+                                <p className="text-[10px] font-medium uppercase tracking-wide text-text-muted">Completed</p>
+                                <p className="mt-1 truncate text-[11px] font-medium text-text-primary" title={formatProgressDateTime(progress.completedAt)}>{formatProgressDateTime(progress.completedAt)}</p>
+                              </div>
+                              <div className="min-w-0 rounded-md border border-border bg-background px-2.5 py-2">
+                                <p className="text-[10px] font-medium uppercase tracking-wide text-text-muted">Duration</p>
+                                <p className="mt-1 truncate text-[11px] font-medium text-text-primary" title={formatProgressDuration(progress.startedAt, progress.completedAt)}>{formatProgressDuration(progress.startedAt, progress.completedAt)}</p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })()}
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                      {mode !== 'view' && <Input id={`line-op-${line.key}`} label="Operation Detail" placeholder="e.g. CNC Turning" value={line.operationDetail} disabled />}
                     <div className="col-span-2">
                       <label className="block text-sm font-medium text-text-primary mb-1">Machine Assigned</label>
                       {getAltMachineOpts(line).length === 0 ? (
@@ -1381,6 +1472,7 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
                         </div>
                       </div>
                     )}
+                    </div>
                   </div>
                 </div>
               ))}

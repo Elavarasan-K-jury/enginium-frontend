@@ -164,6 +164,7 @@ export function buildDesignInputReportHtml(report: DesignInputReport): string {
         <span>Design Input Report - ${esc(report.projectName) || 'Project'}</span>
         <span>${esc(report.reportNo)}</span>
       </div>
+      <div style="margin-top:6px;font-size:9px;color:#888;text-align:center;font-style:italic">This is a system generated document</div>
     </div>`
   const wordDocument = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(report.reportNo)}</title><style>${STYLES}</style></head><body>${reportBody}</body></html>`
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(report.reportNo)}</title><style>${STYLES}</style></head><body>

@@ -2,7 +2,7 @@
 
 import { docNoFooterHtml } from '@/lib/documentSeries'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -13,11 +13,12 @@ import { Pagination } from '@/components/ui/Pagination'
 import { toast } from '@/components/ui/Toast'
 import { useEngineeringStore } from '@/store/engineeringStore'
 import { useAuthStore } from '@/store/authStore'
-import { Eye, Plus, Pencil, Trash2, X, Printer } from 'lucide-react'
+import { Eye, Plus, Pencil, Trash2, X, Printer, Download, Upload } from 'lucide-react'
 import { inDateRange, resolveFileUrl } from '@/lib/utils'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
-import { getCompany } from '@/lib/api'
+import { getCompany, createPart } from '@/lib/api'
 import { DeleteConfirmModal } from '@/components/ui/DeleteConfirmModal'
+import { Modal } from '@/components/ui/Modal'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
 import type { Company, PartDetail } from '@/types'
 
@@ -45,6 +46,61 @@ function errorMessage(err: unknown, fallback: string) {
   return error?.response?.data?.message || error?.message || fallback
 }
 
+const PART_CSV_HEADERS = ['Part Number', 'Name', 'Revision', 'Drawing No', 'Drawing Revision', 'Unit', 'Make', 'Manufacturing No']
+const PART_SAMPLE_CSV = [
+  PART_CSV_HEADERS.join(','),
+  'RM-1001,Aluminium 7075 T6,A,DW-1001,B,pcs,"Mitsubishi, Jindal","MN-001, MN-002"',
+  'RM-1002,Titanium Ti-6Al-4V,A,DW-1002,A,pcs,VSMPO,MN-100',
+].join('\n')
+
+const PART_FIELDS = [
+  { key: 'partNo', label: 'Part Number' },
+  { key: 'name', label: 'Name' },
+  { key: 'revision', label: 'Revision' },
+  { key: 'drawingNo', label: 'Drawing No' },
+  { key: 'drawingRevision', label: 'Drawing Revision' },
+  { key: 'unit', label: 'Unit' },
+  { key: 'make', label: 'Make (comma-separated)' },
+  { key: 'manufacturingNo', label: 'Manufacturing No (comma-separated)' },
+]
+
+const PART_HEADER_MAP: Record<string, string> = {
+  partnumber: 'partNo', partno: 'partNo', part: 'partNo',
+  name: 'name', description: 'name', partname: 'name',
+  revision: 'revision', rev: 'revision',
+  drawingno: 'drawingNo', drawing: 'drawingNo',
+  drawingrevision: 'drawingRevision', drawingrev: 'drawingRevision',
+  unit: 'unit', uom: 'unit',
+  make: 'make', makes: 'make',
+  manufacturingno: 'manufacturingNo', mfgno: 'manufacturingNo', manufacturing: 'manufacturingNo', manufacturingnumber: 'manufacturingNo',
+}
+
+function parsePartCsv(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cur = ''
+  let inQuotes = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cur += '"'; i++ } else { inQuotes = false }
+      } else cur += ch
+    } else if (ch === '"') inQuotes = true
+    else if (ch === ',') { row.push(cur); cur = '' }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++
+      row.push(cur); rows.push(row); row = []; cur = ''
+    } else cur += ch
+  }
+  if (cur.length || row.length) { row.push(cur); rows.push(row) }
+  return rows.filter((r) => r.some((c) => c.trim() !== ''))
+}
+
+function autoMapPartHeader(h: string): string {
+  return PART_HEADER_MAP[h.trim().toLowerCase()] || ''
+}
+
 export default function PartDetailPage() {
   const can = useAuthStore((s) => s.can)
   const { getName } = useFeatureNames()
@@ -60,6 +116,13 @@ export default function PartDetailPage() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [showForm, setShowForm] = useState(false)
+  const [showImport, setShowImport] = useState(false)
+  const [importHeaders, setImportHeaders] = useState<string[]>([])
+  const [importRows, setImportRows] = useState<string[][]>([])
+  const [importMapping, setImportMapping] = useState<string[]>([])
+  const [importError, setImportError] = useState('')
+  const [importing, setImporting] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [editId, setEditId] = useState<string | null>(null)
   const [mode, setMode] = useState<'view' | 'edit' | 'create'>('create')
   const del = useDeleteConfirmation({ service: 'engineering', model: 'part', recordName: '', recordType: 'Part' })
@@ -99,6 +162,75 @@ export default function PartDetailPage() {
     setErrors({})
     setEditId(null)
     setShowForm(true)
+  }
+
+  function downloadSampleCsv() {
+    const blob = new Blob([PART_SAMPLE_CSV], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'raw-materials-sample.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function openImport() {
+    setShowImport(true)
+    setImportHeaders([])
+    setImportRows([])
+    setImportMapping([])
+    setImportError('')
+  }
+
+  function handleImportFile(file: File) {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const rows = parsePartCsv(String(reader.result || ''))
+      if (rows.length < 2) { setImportError('CSV must have a header row and at least one data row'); return }
+      const headers = rows[0]
+      setImportHeaders(headers)
+      setImportRows(rows.slice(1))
+      setImportMapping(headers.map(autoMapPartHeader))
+      setImportError('')
+    }
+    reader.readAsText(file)
+  }
+
+  function setMapping(idx: number, field: string) {
+    setImportMapping((prev) => prev.map((m, i) => (i === idx ? field : m)))
+  }
+
+  async function handleImport() {
+    const partNoIdx = importMapping.indexOf('partNo')
+    const nameIdx = importMapping.indexOf('name')
+    if (partNoIdx < 0) { setImportError('Map one column to "Part Number"'); return }
+    if (nameIdx < 0) { setImportError('Map one column to "Name"'); return }
+    if (!importRows.length) { setImportError('No rows to import'); return }
+    setImporting(true)
+    setImportError('')
+    const existing = new Set(parts.map((pt) => pt.partNo.toLowerCase()))
+    let created = 0, skipped = 0, failed = 0
+    for (const row of importRows) {
+      const payload: Record<string, string> = {}
+      importMapping.forEach((field, idx) => {
+        if (field && row[idx] !== undefined && String(row[idx]).trim() !== '') payload[field] = String(row[idx]).trim()
+      })
+      const partNo = (payload.partNo || '').trim()
+      const name = (payload.name || '').trim()
+      if (!partNo || !name) { failed++; continue }
+      if (existing.has(partNo.toLowerCase())) { skipped++; continue }
+      const make = payload.make ? payload.make.split(',').map((v) => v.trim()).filter(Boolean) : null
+      const manufacturingNo = payload.manufacturingNo ? payload.manufacturingNo.split(',').map((v) => v.trim()).filter(Boolean) : null
+      try {
+        await createPart({ partNo, name, revision: payload.revision || null, drawingNo: payload.drawingNo || null, drawingRevision: payload.drawingRevision || null, unit: payload.unit || 'pcs', make, manufacturingNo } as Partial<PartDetail>)
+        existing.add(partNo.toLowerCase())
+        created++
+      } catch { failed++ }
+    }
+    toast.success(`Imported ${created} part(s)${skipped ? `, ${skipped} skipped (duplicate)` : ''}${failed ? `, ${failed} failed` : ''}`)
+    setShowImport(false)
+    await fetchParts({ limit: '200' })
+    setImporting(false)
   }
 
   function openEdit(item: PartDetail) {
@@ -314,8 +446,12 @@ ${docNoFooterHtml('engineering.part_detail')}</body></html>`
             <div><h1 className="text-lg font-bold text-text-primary">{getName('raw_material')}</h1><p className="text-sm text-text-muted mt-0.5">Raw material master data</p></div>
             <div className="flex items-center gap-2">
               <Button variant="secondary" size="sm" onClick={handlePrint}><Printer className="w-4 h-4 mr-1" />Export PDF</Button>
+              <Button variant="secondary" size="sm" onClick={downloadSampleCsv}><Download className="w-4 h-4 mr-1" />Sample CSV</Button>
               {can('ENGINEERING_PART_CREATE') && (
-                <Button size="sm" onClick={openCreate}><Plus className="w-4 h-4 mr-1" />Create New</Button>
+                <>
+                  <Button variant="secondary" size="sm" onClick={openImport}><Upload className="w-4 h-4 mr-1" />Import CSV</Button>
+                  <Button size="sm" onClick={openCreate}><Plus className="w-4 h-4 mr-1" />Create New</Button>
+                </>
               )}
             </div>
           </div>
@@ -435,6 +571,48 @@ ${docNoFooterHtml('engineering.part_detail')}</body></html>`
           </div>
         </div>
       </SlidePanel>
+
+      <Modal open={showImport} onClose={() => setShowImport(false)} title="Import Raw Materials from CSV" size="2xl" footer={
+        <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setShowImport(false)}>Cancel</Button><Button onClick={handleImport} loading={importing} disabled={!importRows.length}>Import</Button></div>
+      }>
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-text-primary mb-1">CSV File</label>
+            <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImportFile(f) }} className="block w-full text-xs text-text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-secondary/10 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-secondary hover:file:bg-secondary/20 cursor-pointer" />
+            <p className="mt-1 text-[11px] text-text-muted">Tip: in the Make and Manufacturing No columns, separate multiple values with commas (e.g. Mitsubishi, Jindal).</p>
+          </div>
+          {importError && <p className="text-xs text-error">{importError}</p>}
+          {importHeaders.length > 0 && (
+            <>
+              <div className="rounded-lg border border-border overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead><tr className="bg-surface-muted border-b border-border">
+                    <th className="px-3 py-2 text-left font-medium text-text-muted">CSV Column</th>
+                    {importHeaders.map((h, i) => (
+                      <th key={i} className="px-3 py-2 text-left font-medium text-text-muted min-w-[140px]">
+                        <div className="text-text-primary">{h}</div>
+                        <select value={importMapping[i] || ''} onChange={(e) => setMapping(i, e.target.value)} className="mt-1 w-full rounded border border-border bg-background px-1.5 py-1 text-[11px] text-text-primary">
+                          <option value="">Skip</option>
+                          {PART_FIELDS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+                        </select>
+                      </th>
+                    ))}
+                  </tr></thead>
+                  <tbody className="divide-y divide-border">
+                    {importRows.slice(0, 6).map((row, ri) => (
+                      <tr key={ri}>
+                        <td className="px-3 py-2 text-text-muted">Row {ri + 1}</td>
+                        {importHeaders.map((_, ci) => <td key={ci} className="px-3 py-2 text-text-primary">{row[ci] ?? ''}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-[11px] text-text-muted">Map each CSV column to a part field (Part Number and Name are required). Duplicate part numbers are skipped.</p>
+            </>
+          )}
+        </div>
+      </Modal>
 
       <DeleteConfirmModal
         open={del.showDeleteModal}

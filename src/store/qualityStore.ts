@@ -105,30 +105,30 @@ export const useQualityStore = create<QualityStore>((set) => ({
   loading: false,
 
   fetchQualityPlans: async (params) => {
-    set({ qualityPlans: (await api.withPickerFallback(api.getQualityPlans(params), api.getQualityPlanOptions as unknown as () => Promise<QualityPlan[]>)) as QualityPlan[] })
+    set({ qualityPlans: (await api.withPickerFallback(api.getQualityPlans({ limit: '200', ...params }), api.getQualityPlanOptions as unknown as () => Promise<QualityPlan[]>)) as QualityPlan[] })
   },
   fetchIncomingInspections: async (params) => {
-    set({ incomingInspections: (await api.withPickerFallback(api.getIncomingInspections(params), api.getIncomingInspectionOptions)) as IncomingInspection[] })
+    set({ incomingInspections: (await api.withPickerFallback(api.getIncomingInspections({ limit: '200', ...params }), api.getIncomingInspectionOptions)) as IncomingInspection[] })
   },
   fetchInprocessInspections: async (params) => {
-    set({ inprocessInspections: (await api.withPickerFallback(api.getInprocessInspections(params), api.getInprocessInspectionOptions as unknown as () => Promise<InprocessInspection[]>)) as InprocessInspection[] })
+    set({ inprocessInspections: (await api.withPickerFallback(api.getInprocessInspections({ limit: '200', ...params }), api.getInprocessInspectionOptions as unknown as () => Promise<InprocessInspection[]>)) as InprocessInspection[] })
   },
   fetchFinalInspections: async (params) => {
-    set({ finalInspections: (await api.withPickerFallback(api.getFinalInspections(params), api.getFinalInspectionOptions)) as FinalInspection[] })
+    set({ finalInspections: (await api.withPickerFallback(api.getFinalInspections({ limit: '200', ...params }), api.getFinalInspectionOptions)) as FinalInspection[] })
   },
   fetchFaiReports: async (params) => {
-    const res = await api.getFaiReports(params)
+    const res = await api.getFaiReports({ limit: '200', ...params })
     set({ faiReports: res.data as FAIReport[] })
   },
   fetchDimensionReports: async (params) => {
-    const res = await api.getDimensionReports(params)
+    const res = await api.getDimensionReports({ limit: '200', ...params })
     set({ dimensionReports: res.data as DimensionReport[], dimensionLines: [] })
   },
   fetchInstruments: async (params) => {
-    set({ instruments: (await api.withPickerFallback(api.getInstruments(params), api.getInstrumentOptions)) as Instrument[] })
+    set({ instruments: (await api.withPickerFallback(api.getInstruments({ limit: '200', ...params }), api.getInstrumentOptions)) as Instrument[] })
   },
   fetchCalibrationPlans: async (params) => {
-    const res = await api.getCalibrationPlans(params)
+    const res = await api.getCalibrationPlans({ limit: '200', ...params })
     set({ calibrationPlans: res.data as CalibrationPlan[] })
   },
 
@@ -252,11 +252,11 @@ export const useQualityStore = create<QualityStore>((set) => ({
     set({ calibrationHistory: res as CalibrationHistory[] })
   },
   fetchNonConformanceReports: async (params) => {
-    const res = await api.getNonConformanceReports(params)
+    const res = await api.getNonConformanceReports({ limit: '200', ...params })
     set({ nonConformanceReports: res.data as NonConformanceReport[] })
   },
   fetchCustomerComplaints: async (params) => {
-    const res = await api.getCustomerComplaints(params)
+    const res = await api.getCustomerComplaints({ limit: '200', ...params })
     set({ customerComplaints: res.data as CustomerComplaint[] })
   },
   addCalibrationRecord: async (instrumentId, data) => {
@@ -334,7 +334,7 @@ export const useQualityStore = create<QualityStore>((set) => ({
   },
 
   fetchEightDReports: async (params) => {
-    const res = await api.getEightDReports(params)
+    const res = await api.getEightDReports({ limit: '200', ...params })
     set({ eightDReports: res.data as EightDReport[] })
   },
   addEightDReport: async (data) => {

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import ErpDashboard from '@/components/dashboard/ErpDashboard'
+import { TatAlertWidget } from '@/components/dashboard/TatAlertWidget'
 import { useAuthStore } from '@/store/authStore'
 import { getMe, getUsers, getDepartments, getRoles, getUpcomingBirthdays, getTodayBirthdays, getAbsentToday, getLoggedInToday } from '@/lib/api'
 import type { User } from '@/types'
@@ -80,6 +81,8 @@ export default function DashboardPage() {
           </p>
         )}
       </div>
+
+      <TatAlertWidget />
 
       {isSuperAdmin && (
         <>

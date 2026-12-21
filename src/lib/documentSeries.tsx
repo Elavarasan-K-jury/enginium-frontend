@@ -72,10 +72,18 @@ export function docNoText(moduleKey: string): string {
   return series ? `Doc No: ${series}` : ''
 }
 
+const SYSTEM_GENERATED_LINE = '<div style="margin-top:6px;font-size:9px;color:#888888;text-align:center;font-style:italic">This is a system generated document</div>'
+
+export function systemGeneratedFooter(): string {
+  return SYSTEM_GENERATED_LINE
+}
+
 export function docNoFooterHtml(moduleKey: string, color = '#1B2A4A'): string {
   const text = docNoText(moduleKey)
-  if (!text) return ''
-  return `<div class="doc-series-footer" style="margin-top:18px;padding-top:8px;border-top:1px solid #d7dce5;font-size:10px;font-weight:700;color:${color};text-align:right;letter-spacing:.02em">${escapeHtml(text)}</div>`
+  const docLine = text
+    ? `<div class="doc-series-footer" style="margin-top:18px;padding-top:8px;border-top:1px solid #d7dce5;font-size:10px;font-weight:700;color:${color};text-align:right;letter-spacing:.02em">${escapeHtml(text)}</div>`
+    : ''
+  return `${docLine}${SYSTEM_GENERATED_LINE}`
 }
 
 export function useDocumentSeries(moduleKey: string): string {
@@ -92,10 +100,16 @@ export function useDocumentSeries(moduleKey: string): string {
 
 export function DocumentSeriesFooter({ moduleKey, className = '' }: { moduleKey: string; className?: string }) {
   const series = useDocumentSeries(moduleKey)
-  if (!series) return null
   return (
-    <div className={`mt-4 border-t border-border pt-2 text-right text-[10px] font-semibold text-text-primary ${className}`}>
-      Doc No: {series}
+    <div className="mt-4">
+      {series && (
+        <div className={`border-t border-border pt-2 text-right text-[10px] font-semibold text-text-primary ${className}`}>
+          Doc No: {series}
+        </div>
+      )}
+      <div className="mt-2 text-center text-[9px] italic text-text-muted">
+        This is a system generated document
+      </div>
     </div>
   )
 }

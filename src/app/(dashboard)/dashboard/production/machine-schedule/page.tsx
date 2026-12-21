@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
@@ -19,6 +19,9 @@ import { useFeatureNames } from '@/hooks/useFeatureNames'
 import type { MachineSchedule, Batch, RouteCard } from '@/types'
 import { Pagination } from '@/components/ui/Pagination'
 import { toast } from '@/components/ui/Toast'
+import { useVisiblePolling } from '@/hooks/useVisiblePolling'
+import { ProcessProgressBar } from '@/components/production/ProcessProgressBar'
+import { progressLineFor } from '@/lib/progress'
 
 type UserOption = Awaited<ReturnType<typeof getUserOptions>>[number]
 
@@ -91,11 +94,17 @@ export default function MachineSchedulePage() {
     withPickerFallback(getRouteCards({ limit: '500' }), getRouteCardOptions as unknown as () => Promise<RouteCard[]>).then((rows) => setRouteCards(rows)).catch(() => setRouteCards([]))
     getUserOptions().then((rows) => setUsers(rows)).catch(() => setUsers([]))
   }, [])
+  useVisiblePolling(() => {
+    const refresh = String(Date.now())
+    getRouteCards({ limit: '500', refresh }).then((res) => setRouteCards(Array.isArray(res.data) ? res.data : [])).catch(() => {})
+    fetchLogEntries({ refresh }).catch(() => {})
+  }, 20000)
 
   const [search, setSearch] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [productFilter, setProductFilter] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [mode, setMode] = useState<'view' | 'edit' | 'create'>('create')
@@ -192,12 +201,34 @@ export default function MachineSchedulePage() {
     ])
   }
 
+  const productOf = useCallback((m: MachineSchedule): { key: string; label: string } | null => {
+    const rc = routeCards.find((r) => r.workOrderBatchNumber === m.workOrderBatchNumber)
+    if (rc) {
+      const key = rc.productId || rc.partNumberName || ''
+      const label = rc.partNumberName || rc.productId || ''
+      return key ? { key, label } : null
+    }
+    const b = batches.find((x) => x.batchNumber === m.workOrderBatchNumber)
+    if (b) return { key: b.batchNumber, label: b.description || b.batchNumber }
+    return null
+  }, [routeCards, batches])
+
+  const productOpts = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const m of machineSchedules) {
+      const p = productOf(m)
+      if (p && !map.has(p.key)) map.set(p.key, p.label)
+    }
+    return [...map.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))
+  }, [machineSchedules, productOf])
+
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
     return machineSchedules.filter(
       (m) =>
         inDateRange(m.scheduledDate, dateFrom, dateTo) &&
         (!statusFilter || m.status === statusFilter) &&
+        (!productFilter || productOf(m)?.key === productFilter) &&
         (!q ||
           m.machineName.toLowerCase().includes(q) ||
           (m.workOrderBatchNumber || '').toLowerCase().includes(q) ||
@@ -205,12 +236,19 @@ export default function MachineSchedulePage() {
           (m.assignedUserName || '').toLowerCase().includes(q) ||
           (m.scheduleId || '').toLowerCase().includes(q))
     )
-  }, [machineSchedules, search, dateFrom, dateTo, statusFilter])
+  }, [machineSchedules, search, dateFrom, dateTo, statusFilter, productFilter, productOf])
 
   const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)))
   const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
 
+  function progressFor(item: MachineSchedule) {
+    const rc = routeCards.find((r) => r.workOrderBatchNumber === item.workOrderBatchNumber)
+    return progressLineFor(rc, item.operationDetail)
+  }
+
   function producedFor(item: MachineSchedule) {
+    const progress = progressFor(item)
+    if (progress) return progress.producedQty
     const rcs = routeCards.filter((r) => r.workOrderBatchNumber === item.workOrderBatchNumber)
     return logEntries
       .filter((e) => e.operationDetail === item.operationDetail && rcs.some((r) => r.routeCardNo === e.routeCardNo))
@@ -218,6 +256,8 @@ export default function MachineSchedulePage() {
   }
 
   function targetFor(item: MachineSchedule) {
+    const progress = progressFor(item)
+    if (progress?.targetQty != null) return progress.targetQty
     const b = batches.find((x) => x.batchNumber === item.workOrderBatchNumber)
     return b && Number.isFinite(Number(b.quantity)) ? Number(b.quantity) : null
   }
@@ -429,9 +469,13 @@ export default function MachineSchedulePage() {
             dateTo={dateTo}
             onDateFromChange={setDateFrom}
             onDateToChange={setDateTo}
-            onReset={() => { setSearch(''); setDateFrom(''); setDateTo(''); setStatusFilter(''); setPage(1) }}
+            onReset={() => { setSearch(''); setDateFrom(''); setDateTo(''); setStatusFilter(''); setProductFilter(''); setPage(1) }}
             count={filtered.length}
           >
+            <div>
+              <label className="block text-[11px] font-medium text-text-muted mb-1">Product</label>
+              <Select className="w-56" options={[{ value: '', label: 'All Products' }, ...productOpts]} value={productFilter} onChange={(e) => setProductFilter(e.target.value)} />
+            </div>
             <div>
               <label className="block text-[11px] font-medium text-text-muted mb-1">Status</label>
               <Select className="w-44" options={[{ value: '', label: 'All Statuses' }, ...statusOpts]} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} />
@@ -470,7 +514,7 @@ export default function MachineSchedulePage() {
                       <td className="px-3 py-2 text-text-muted">{item.quantity != null ? fmtQty(item.quantity) : '-'}</td>
                       <td className="px-3 py-2 text-text-muted">{item.scheduledDate || '-'}</td>
                       <td className="px-3 py-2 text-text-muted">{item.shift || '-'}</td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2 min-w-[150px]">
                         <div className="flex items-center gap-1.5">
                           <span className={`text-xs font-semibold ${producedFor(item) > 0 ? 'text-text-primary' : 'text-text-muted'}`}>{producedFor(item)} <span className="font-normal text-text-muted">/ {targetFor(item) ?? '-'}</span></span>
                           {(() => {
@@ -479,6 +523,22 @@ export default function MachineSchedulePage() {
                             return n > 0 ? <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] bg-primary/10 text-primary font-medium">{n} log{n > 1 ? 's' : ''}</span> : null
                           })()}
                         </div>
+                        {(() => {
+                          const progress = progressFor(item)
+                          const produced = producedFor(item)
+                          const target = targetFor(item)
+                          const percent = progress?.progressPercent ?? (target ? Math.min(100, Math.round((produced / target) * 1000) / 10) : null)
+                          return (
+                            <>
+                              <ProcessProgressBar percent={percent} produced={produced} target={target} className="mt-1" />
+                              {progress && (
+                                <div className="mt-1 text-[10px] text-text-muted">
+                                  Accepted <span className="text-success font-medium">{progress.acceptedQty}</span> · Rejected <span className="text-error font-medium">{progress.rejectedQty}</span>
+                                </div>
+                              )}
+                            </>
+                          )
+                        })()}
                       </td>
                       <td className="px-3 py-2"><span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${derivedStatus(item) === 'Completed' ? 'bg-success/10 text-success' : derivedStatus(item) === 'In Progress' ? 'bg-warning/10 text-warning' : 'bg-text-muted/10 text-text-muted'}`}>{derivedStatus(item)}</span></td>
                       <td className="px-3 py-2 text-right">

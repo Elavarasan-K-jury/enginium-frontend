@@ -25,7 +25,7 @@ interface SearchableSelectProps {
 
 export function SearchableSelect({
   label, error, options, value, onChange,
-  placeholder = 'Type to search...', maxResults = 20, id, disabled, entity = 'customer', openOnFocus = true,
+  placeholder = 'Type to search...', id, disabled, entity = 'customer', openOnFocus = true,
 }: SearchableSelectProps) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -42,7 +42,7 @@ export function SearchableSelect({
     return options.filter((o) => o.label.toLowerCase().includes(q))
   }, [options, query])
 
-  const results = matched.slice(0, maxResults)
+  const results = matched
 
   function updatePos() {
     const el = inputRef.current
@@ -155,7 +155,7 @@ export function SearchableSelect({
                 <li className="px-3 py-1.5 text-[11px] font-medium text-text-muted border-b border-border sticky top-0 bg-surface">
                   {matched.length} {entity}{matched.length !== 1 && 's'} available — type to narrow down
                 </li>
-                {matched.slice(0, maxResults).map((o) => (
+                {matched.map((o) => (
                   <li key={o.value}>
                     <button
                       type="button"
@@ -169,18 +169,13 @@ export function SearchableSelect({
                     </button>
                   </li>
                 ))}
-                {matched.length > maxResults && (
-                  <li className="px-3 py-1.5 text-[11px] text-text-muted border-t border-border sticky bottom-0 bg-surface">
-                    Showing {maxResults} of {matched.length}. Type to refine.
-                  </li>
-                )}
               </>
             ) : results.length === 0 ? (
               <li className="px-3 py-2 text-xs text-text-muted">No {entity}s found</li>
             ) : (
               <>
                 <li className="px-3 py-1.5 text-[11px] font-medium text-text-muted border-b border-border sticky top-0 bg-surface">
-                  {matched.length > maxResults ? `Showing ${results.length} of ${matched.length} matches` : `${matched.length} match${matched.length !== 1 && 'es'}`}
+                  {`${matched.length} match${matched.length !== 1 && 'es'}`}
                 </li>
                 {results.map((o) => (
                   <li key={o.value}>

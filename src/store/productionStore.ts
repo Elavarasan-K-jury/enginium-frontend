@@ -55,26 +55,26 @@ export const useProductionStore = create<ProductionStore>((set) => ({
   loading: false,
 
   fetchRouteCards: async (params) => {
-    const cards = await api.withPickerFallback(api.getRouteCards(params), api.getRouteCardOptions as unknown as () => Promise<RouteCard[]>)
+    const cards = await api.withPickerFallback(api.getRouteCards({ limit: '200', ...params }), api.getRouteCardOptions as unknown as () => Promise<RouteCard[]>)
     const lines = cards.flatMap((c) => (c.lines || []).map((l) => l))
     set({ routeCards: cards, routeCardLines: lines })
   },
   fetchMachineSchedules: async (params) => {
-    const res = await api.getMachineSchedules(params)
+    const res = await api.getMachineSchedules({ limit: '200', ...params })
     set({ machineSchedules: res.data as MachineSchedule[] })
   },
   fetchLogEntries: async (params) => {
-    const res = await api.getLogEntries(params)
+    const res = await api.getLogEntries({ limit: '200', ...params })
     set({ logEntries: res.data as LogEntry[] })
   },
   fetchFixtureDetails: async (params) => {
-    set({ fixtureDetails: await api.withPickerFallback(api.getFixtureDetails(params), api.getFixtureDetailOptions as unknown as () => Promise<FixtureDetail[]>) })
+    set({ fixtureDetails: await api.withPickerFallback(api.getFixtureDetails({ limit: '200', ...params }), api.getFixtureDetailOptions as unknown as () => Promise<FixtureDetail[]>) })
   },
   fetchBatches: async (params) => {
-    set({ batches: await api.withPickerFallback(api.getProductionBatches(params), api.getProductionBatchOptions as unknown as () => Promise<ProductionBatch[]>) })
+    set({ batches: await api.withPickerFallback(api.getProductionBatches({ limit: '200', ...params }), api.getProductionBatchOptions as unknown as () => Promise<ProductionBatch[]>) })
   },
   fetchTools: async (params) => {
-    set({ tools: await api.withPickerFallback(api.getTools(params), api.getToolOptions as unknown as () => Promise<Tool[]>) })
+    set({ tools: await api.withPickerFallback(api.getTools({ limit: '200', ...params }), api.getToolOptions as unknown as () => Promise<Tool[]>) })
   },
 
   addRouteCard: async (data) => {

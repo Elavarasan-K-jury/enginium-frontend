@@ -14,7 +14,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { useSalesStore } from '@/store/salesStore'
 import { useEngineeringStore } from '@/store/engineeringStore'
 import { useAuthStore } from '@/store/authStore'
-import { Eye, Plus, Pencil, Trash2, Repeat2, X, Loader2, Upload, FileText } from 'lucide-react'
+import { Eye, Plus, Pencil, Trash2, Repeat2, X, Loader2, Upload, FileText, Paperclip } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { cn, inDateRange, resolveFileUrl } from '@/lib/utils'
 import { toast } from '@/components/ui/Toast'
@@ -78,6 +78,7 @@ export default function CustomerOrderPage() {
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [showForm, setShowForm] = useState(false)
+  const [attachmentsOrder, setAttachmentsOrder] = useState<CustomerOrder | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
   const [mode, setMode] = useState<'view' | 'edit' | 'create'>('create')
   const del = useDeleteConfirmation({ service: 'sales', model: 'customerorder', recordName: 'Customer Order', recordType: 'Customer Order' })
@@ -135,6 +136,12 @@ export default function CustomerOrderPage() {
     return received.some((l) => !ordered.has(l.productNoName)) ? 'open' : 'closed'
   }
 
+  const quotationProductLabel = (q: Quotation): string => {
+    const names = [...new Set((q.lines || []).map((l) => l.productNoName).filter(Boolean))]
+    if (names.length) return names.join(', ')
+    return q.partNumberName || '—'
+  }
+
   const quotationOpts = form.customerName
     ? quotations
         .filter((q) => {
@@ -144,7 +151,7 @@ export default function CustomerOrderPage() {
         })
         .map((q) => ({
           value: q.quotationReference,
-          label: `${q.quotationReference} - ${q.customerName}${form.isRepeatOrder && quotationState(q) === 'closed' ? ' · Closed' : ''}`,
+          label: `${q.quotationReference} - ${quotationProductLabel(q)}${form.isRepeatOrder && quotationState(q) === 'closed' ? ' · Closed' : ''}`,
         }))
     : []
   const fromQuotation = form.quotationReference !== ''
@@ -190,9 +197,9 @@ export default function CustomerOrderPage() {
             productNoName: l.productNoName,
             unit: l.unit || 'pcs',
             revision: l.revision || '',
-            quantity: l.quantity,
+            quantity: null,
             price: l.price != null ? Number(l.price) : null,
-            orderQuantity: l.quantity,
+            orderQuantity: null,
             agreedQuantity: null, agreedDate: '', deliveryDate: '', requiredDate: '', attachments: [],
           })),
         }))
@@ -456,12 +463,14 @@ export default function CustomerOrderPage() {
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Quotation Ref</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Product</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Total Value</th>
+                  <th className="px-3 py-2 text-center font-medium text-text-muted">Attachments</th>
                   <th className="px-3 py-2 text-right font-medium text-text-muted">Actions</th>
                 </tr></thead>
                 <tbody className="divide-y divide-border">
                   {paged.map((item) => {
                     const line = item.lines?.[0]
                     const lineVal = ((line?.orderQuantity ?? line?.quantity ?? 0) * (line?.price ?? 0))
+                    const attachmentCount = (item.lines || []).reduce((sum, l) => sum + (l.attachments?.length || 0), 0)
                     return (
                     <tr key={item.id} className="hover:bg-sidebar-hover transition-colors">
                       <td className="px-3 py-2 text-text-primary font-medium">
@@ -475,6 +484,16 @@ export default function CustomerOrderPage() {
                       <td className="px-3 py-2 text-text-muted">{item.quotationReference || '-'}</td>
                       <td className="px-3 py-2 text-text-muted">{line?.productNoName || item.partNumberName || '-'}{line?.revision ? ` (Rev ${line.revision})` : ''}{line?.unit ? ` · ${line.unit}` : ''}</td>
                       <td className="px-3 py-2 text-text-muted">{lineVal > 0 ? lineVal.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '-'}</td>
+                      <td className="px-3 py-2 text-center">
+                        {attachmentCount > 0 ? (
+                          <button onClick={() => setAttachmentsOrder(item)} className="inline-flex items-center gap-1 text-xs font-medium text-secondary hover:underline" title={`View ${attachmentCount} attachment${attachmentCount === 1 ? '' : 's'}`}>
+                            <Paperclip className="w-3.5 h-3.5" />
+                            {attachmentCount}
+                          </button>
+                        ) : (
+                          <span className="text-text-muted">—</span>
+                        )}
+                      </td>
                       <td className="px-3 py-2 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <button onClick={() => openView(item)} className="p-1.5 text-text-muted hover:text-primary rounded-lg hover:bg-sidebar-hover"><Eye className="w-3.5 h-3.5" /></button>
@@ -789,6 +808,39 @@ export default function CustomerOrderPage() {
             You cannot use an inactive revision. Please select an active revision or contact your administrator to reactivate this revision in Product Detail.
           </p>
         </div>
+      </Modal>
+
+      <Modal
+        open={attachmentsOrder !== null}
+        onClose={() => setAttachmentsOrder(null)}
+        title={attachmentsOrder ? `Attachments — ${attachmentsOrder.orderNumber}` : 'Attachments'}
+        size="lg"
+      >
+        {attachmentsOrder && (() => {
+          const files = (attachmentsOrder.lines || []).flatMap((l) =>
+            (l.attachments || []).map((a) => ({ ...a, line: l.productNoName }))
+          )
+          if (files.length === 0) {
+            return <p className="text-xs text-text-muted py-6 text-center">No attachments for this order.</p>
+          }
+          return (
+            <div className="space-y-2">
+              {files.map((f, i) => (
+                <div key={`${f.url}-${i}`} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted px-3 py-2">
+                  <div className="min-w-0">
+                    <a href={resolveFileUrl(f.url)} target="_blank" rel="noopener noreferrer" className="block truncate text-xs font-medium text-text-primary hover:text-primary hover:underline" title={f.name || 'Attachment'}>
+                      {f.name || 'Attachment'}
+                    </a>
+                    <p className="mt-0.5 text-[10px] text-text-muted">
+                      {f.line || 'Product'}{f.size != null ? ` · ${formatFileSize(f.size)}` : ''}
+                    </p>
+                  </div>
+                  <a href={resolveFileUrl(f.url)} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[11px] font-medium text-secondary hover:underline">Open</a>
+                </div>
+              ))}
+            </div>
+          )
+        })()}
       </Modal>
     </div>
   )

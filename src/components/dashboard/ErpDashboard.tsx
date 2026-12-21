@@ -10,9 +10,11 @@ import {
 import type { MaterialStats, SalesStats, EngineeringStats, ProductionStats, QualityStats, Vendor, InprocessInspection, FinalInspection } from '@/types'
 import {
   ClipboardList, FlaskConical, Factory, Users2, IndianRupee, TriangleAlert, Boxes, ArrowUpRight,
-  ShoppingCart, Truck, Warehouse, FileCheck2, CheckCircle2, AlarmClock, TrendingUp,
+  ShoppingCart, Truck, Warehouse, FileCheck2, CheckCircle2, AlarmClock, TrendingUp, Clock,
 } from 'lucide-react'
 import { BarChart, DonutChart, LineChart, PieChart, Histogram, ScatterPlot, alignMonths } from './Charts'
+import { RecentInvoicesProducts } from './RecentInvoicesProducts'
+import { PurchaseSalesView } from './PurchaseSalesView'
 
 const STATUS_LABELS: Record<string, string> = {
   approved: 'Approved',
@@ -285,6 +287,17 @@ export default function ErpDashboard() {
     }
   }
 
+  const productionKpis = production?.kpis ?? null
+  const machineHourBars = (productionKpis?.machineHours.byMachine ?? []).slice(0, 8).map((row) => ({
+    label: row.machine.length > 14 ? `${row.machine.slice(0, 13)}...` : row.machine,
+    value: row.hours,
+  }))
+  const productionMonthBars = toBar((productionKpis?.productionCount.byMonth ?? []).map((row) => ({
+    month: row.month,
+    count: row.quantity,
+  })))
+  const formatHours = (value: number) => `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}h`
+
   return (
     <div className="space-y-6">
       <Card>
@@ -340,6 +353,8 @@ export default function ErpDashboard() {
 
       {error && <p className="text-xs text-error">{error}</p>}
 
+      <PurchaseSalesView material={material} sales={sales} />
+
       <section className="space-y-4">
         <SectionTitle title="At a Glance" subtitle="The headline numbers for the selected period" />
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
@@ -372,6 +387,8 @@ export default function ErpDashboard() {
           </CardContent>
         </Card>
       </section>
+
+      <RecentInvoicesProducts />
 
       {(sales || material || quality || inspections.length > 0) && (
         <section className="space-y-4">
@@ -484,7 +501,36 @@ export default function ErpDashboard() {
 
       {production && (
         <section className="space-y-4">
-          <SectionTitle title="Production" subtitle="Route cards, machine schedules and job logs" />
+          <SectionTitle title="Production" subtitle="Job delays, machine hours, production volume and job activity" />
+          {productionKpis && (
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              <StatCard
+                label="Delayed Jobs"
+                value={productionKpis.jobDelays.delayedCards}
+                sub={`${productionKpis.jobDelays.delayedOperations} delayed operation${productionKpis.jobDelays.delayedOperations === 1 ? '' : 's'}`}
+                icon={AlarmClock}
+                color="text-error bg-error/10"
+                href={pHref('route-card')}
+              />
+              <StatCard
+                label="Machine Hours"
+                value={formatHours(productionKpis.machineHours.totalHours)}
+                sub={`${productionKpis.machineHours.machineCount} machine${productionKpis.machineHours.machineCount === 1 ? '' : 's'} with logged time`}
+                icon={Clock}
+                color="text-secondary bg-secondary/10"
+                href={pHref('log-entry')}
+              />
+              <StatCard
+                label="Production Count"
+                value={productionKpis.productionCount.produced.toLocaleString()}
+                sub={`Accepted ${productionKpis.productionCount.accepted.toLocaleString()} · Rejected ${productionKpis.productionCount.rejected.toLocaleString()}`}
+                icon={Boxes}
+                color="text-success bg-success/10"
+                href={pHref('log-entry')}
+              />
+            </div>
+          )}
+
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <StatCard label="Job Cards" value={production.routeCards.total} icon={Factory} color="text-primary bg-primary/10" href={pHref('route-card')} />
             <StatCard label="Machines Scheduled" value={production.machineSchedules.total} icon={Factory} color="text-secondary bg-secondary/10" href={pHref('machine-schedule')} />
@@ -498,6 +544,16 @@ export default function ErpDashboard() {
             <Panel title="Machines by Stage" subtitle="Scheduled, in progress or done" icon={Factory} count={production.machineSchedules.total} viewHref={pHref('machine-schedule')}>
               <DonutChart data={production.machineSchedules.byStatus.map((s) => ({ label: friendly(s.status), value: s.count }))} />
             </Panel>
+            {productionKpis && (
+              <>
+                <Panel title="Machine Hours by Machine" subtitle="Actual logged runtime in the selected period" icon={Clock} count={productionKpis.machineHours.machineCount} viewHref={pHref('log-entry')}>
+                  <BarChart data={machineHourBars} />
+                </Panel>
+                <Panel title="Production by Month" subtitle="Quantity produced in log entries" icon={Boxes} count={productionKpis.productionCount.produced} viewHref={pHref('log-entry')}>
+                  <BarChart data={productionMonthBars} />
+                </Panel>
+              </>
+            )}
           </div>
         </section>
       )}

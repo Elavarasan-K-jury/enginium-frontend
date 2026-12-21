@@ -19,6 +19,9 @@ import { useFeatureNames } from '@/hooks/useFeatureNames'
 import type { LogEntry, ProductionBatch, RouteCard, MaterialRequirement } from '@/types'
 import { Pagination } from '@/components/ui/Pagination'
 import { toast } from '@/components/ui/Toast'
+import { useVisiblePolling } from '@/hooks/useVisiblePolling'
+import { ProcessProgressBar } from '@/components/production/ProcessProgressBar'
+import { progressLineFor, taskStatusTone } from '@/lib/progress'
 
 function errorMessage(err: unknown, fallback: string) {
   if (typeof err === 'object' && err !== null && 'response' in err) {
@@ -87,11 +90,17 @@ export default function LogEntryPage() {
     withPickerFallback(getMaterialRequirements({ limit: '500' }), getMaterialRequirementOptions as unknown as () => Promise<MaterialRequirement[]>).then((rows) => setMaterialReqs(rows)).catch(() => setMaterialReqs([]))
     fetchProcessMachineMappings().catch(() => {})
   }, [])
+  useVisiblePolling(() => {
+    const refresh = String(Date.now())
+    fetchLogEntries({ refresh }).catch(() => {})
+    getRouteCards({ limit: '500', refresh }).then((res) => setRouteCards(Array.isArray(res.data) ? res.data : [])).catch(() => {})
+  }, 20000)
 
   const [search, setSearch] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [qaFilter, setQaFilter] = useState('')
+  const [taskStatusFilter, setTaskStatusFilter] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [mode, setMode] = useState<'view' | 'qa' | 'create'>('create')
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -160,20 +169,29 @@ export default function LogEntryPage() {
       .map((l) => l.operationDetail || `#${l.sequenceNo}`)
   }, [selectedRouteCard, form.operationDetail, form.routeCardNo, logEntries])
 
+  const taskStatusFor = (item: LogEntry) => {
+    const rc = routeCards.find((r) => r.routeCardNo === item.routeCardNo)
+    return progressLineFor(rc, item.operationDetail)?.taskStatus || 'Pending'
+  }
+
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
     return logEntries.filter(
-      (e) =>
-        inDateRange(e.date, dateFrom, dateTo) &&
-        (!qaFilter || (qaFilter === 'done' ? !!e.qaBy : !e.qaBy)) &&
-        (!q ||
-          e.logNo.toLowerCase().includes(q) ||
-          e.routeCardNo.toLowerCase().includes(q) ||
-          (e.operationDetail || '').toLowerCase().includes(q) ||
-          (e.operatorName || '').toLowerCase().includes(q) ||
-          (e.machine || '').toLowerCase().includes(q))
+      (e) => {
+        const rc = routeCards.find((r) => r.routeCardNo === e.routeCardNo)
+        const taskStatus = progressLineFor(rc, e.operationDetail)?.taskStatus || 'Pending'
+        return inDateRange(e.date, dateFrom, dateTo) &&
+          (!qaFilter || (qaFilter === 'done' ? !!e.qaBy : !e.qaBy)) &&
+          (!taskStatusFilter || taskStatus === taskStatusFilter) &&
+          (!q ||
+            e.logNo.toLowerCase().includes(q) ||
+            e.routeCardNo.toLowerCase().includes(q) ||
+            (e.operationDetail || '').toLowerCase().includes(q) ||
+            (e.operatorName || '').toLowerCase().includes(q) ||
+            (e.machine || '').toLowerCase().includes(q))
+      }
     )
-  }, [logEntries, search, dateFrom, dateTo, qaFilter])
+  }, [logEntries, routeCards, search, dateFrom, dateTo, qaFilter, taskStatusFilter])
 
   const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)))
   const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
@@ -391,6 +409,7 @@ export default function LogEntryPage() {
   }
 
   const qaDone = viewed?.qaBy != null
+  const viewedProgress = viewed ? progressLineFor(routeCards.find((r) => r.routeCardNo === viewed.routeCardNo), viewed.operationDetail) : null
 
   return (
     <div className="space-y-4">
@@ -416,12 +435,16 @@ export default function LogEntryPage() {
             dateTo={dateTo}
             onDateFromChange={setDateFrom}
             onDateToChange={setDateTo}
-            onReset={() => { setSearch(''); setDateFrom(''); setDateTo(''); setQaFilter(''); setPage(1) }}
+            onReset={() => { setSearch(''); setDateFrom(''); setDateTo(''); setQaFilter(''); setTaskStatusFilter(''); setPage(1) }}
             count={filtered.length}
           >
             <div>
               <label className="block text-[11px] font-medium text-text-muted mb-1">QA Status</label>
-              <Select className="w-40" options={[{ value: '', label: 'All' }, { value: 'pending', label: 'QA Pending' }, { value: 'done', label: 'QA Done' }]} value={qaFilter} onChange={(e) => setQaFilter(e.target.value)} />
+              <Select className="w-40" options={[{ value: '', label: 'All' }, { value: 'pending', label: 'QA Pending' }, { value: 'done', label: 'QA Done' }]} value={qaFilter} onChange={(e) => { setQaFilter(e.target.value); setPage(1) }} />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-text-muted mb-1">Task Status</label>
+              <Select className="w-40" options={[{ value: '', label: 'All' }, { value: 'Complete', label: 'Complete' }, { value: 'Pending', label: 'Pending' }, { value: 'Delayed', label: 'Delayed' }]} value={taskStatusFilter} onChange={(e) => { setTaskStatusFilter(e.target.value); setPage(1) }} />
             </div>
           </FilterBar>
 
@@ -438,6 +461,8 @@ export default function LogEntryPage() {
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Operator</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Shift (Date & Time)</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Produced</th>
+                  <th className="px-3 py-2 text-left font-medium text-text-muted">Process Progress</th>
+                  <th className="px-3 py-2 text-left font-medium text-text-muted">Task Status</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Accepted / Rejected</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">QA</th>
                   <th className="px-3 py-2 text-right font-medium text-text-muted">Actions</th>
@@ -460,6 +485,20 @@ export default function LogEntryPage() {
                         </div>
                       ) : '-'}</td>
                       <td className="px-3 py-2 text-text-primary font-medium">{item.quantityProduced}{unitForRoute(item.routeCardNo) ? ` ${unitForRoute(item.routeCardNo)}` : ''}</td>
+                      <td className="px-3 py-2 min-w-[140px]">
+                        {(() => {
+                          const rc = routeCards.find((r) => r.routeCardNo === item.routeCardNo)
+                          const progress = progressLineFor(rc, item.operationDetail)
+                          if (!progress) return <span className="text-text-muted">-</span>
+                          return <ProcessProgressBar percent={progress.progressPercent} produced={progress.producedQty} target={progress.targetQty} />
+                        })()}
+                      </td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {(() => {
+                          const status = taskStatusFor(item)
+                          return <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${taskStatusTone(status)}`}>{status}</span>
+                        })()}
+                      </td>
                       <td className="px-3 py-2 text-text-muted whitespace-nowrap">{item.acceptedQty != null ? `${item.acceptedQty} / ${item.quantityRejected ?? 0}${unitForRoute(item.routeCardNo) ? ` ${unitForRoute(item.routeCardNo)}` : ''}` : '-'}</td>
                       <td className="px-3 py-2">
                         {item.qaBy ? (
@@ -659,6 +698,8 @@ export default function LogEntryPage() {
                 <div><dt className="text-text-muted">Entered By</dt><dd className="text-text-primary font-medium mt-0.5">{form.operatorName || '-'}</dd></div>
                 <div><dt className="text-text-muted">Start Time</dt><dd className="text-text-primary font-medium mt-0.5">{fmtDate(form.date)} {form.startTime || '-'}</dd></div>
                 <div><dt className="text-text-muted">End Time</dt><dd className="text-text-primary font-medium mt-0.5">{fmtDate(form.endDate || form.date)} {form.endTime || '-'}</dd></div>
+                <div><dt className="text-text-muted">Task Status</dt><dd className="mt-0.5"><span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${taskStatusTone(viewedProgress?.taskStatus)}`}>{viewedProgress?.taskStatus || 'Pending'}</span></dd></div>
+                <div><dt className="text-text-muted">Scheduled Date</dt><dd className="text-text-primary font-medium mt-0.5">{viewedProgress?.scheduledDate ? fmtDate(viewedProgress.scheduledDate) : '-'}</dd></div>
               </dl>
             </div>
 

@@ -13,6 +13,7 @@ import { useEngineeringStore } from '@/store/engineeringStore'
 import { useAuthStore } from '@/store/authStore'
 import { FilterBar } from '@/components/ui/FilterBar'
 import InspectionMatrix, { isOutOfTolerance } from '@/components/ui/InspectionMatrix'
+import { InspectionGroup } from '@/components/quality/InspectionGroup'
 import type { MatrixReading } from '@/components/ui/InspectionMatrix'
 import { Eye, Plus, Pencil, Trash2, AlertTriangle, Info, Play, X } from 'lucide-react'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
@@ -52,7 +53,7 @@ export default function InprocessInspectionPage() {
   const { getName } = useFeatureNames()
   const authUser = useAuthStore((s) => s.user)
   const authName = authUser ? `${authUser.firstName || ''} ${authUser.lastName || ''}`.trim() : ''
-  useEffect(() => { fetchQualityPlans(); fetchInprocessInspections(); fetchBatches(); fetchProducts(); fetchParts(); fetchRouteCards() }, [])
+  useEffect(() => { fetchQualityPlans(); fetchInprocessInspections(); fetchBatches(); fetchProducts(); fetchParts(); fetchRouteCards();  }, [])
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -60,6 +61,7 @@ export default function InprocessInspectionPage() {
   const [selectedBatchId, setSelectedBatchId] = useState('')
   const [selectedProductNo, setSelectedProductNo] = useState('')
   const [selectedProcessId, setSelectedProcessId] = useState('')
+  const [groupBy, setGroupBy] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [mode, setMode] = useState<'view' | 'edit' | 'create'>('create')
@@ -462,6 +464,9 @@ export default function InprocessInspectionPage() {
               <label className="block text-[11px] font-medium text-text-muted mb-1">Status</label>
               <Select className="w-44" options={[{ value: '', label: 'All Statuses' }, ...draftOpts]} value={status} onChange={(e) => setStatus(e.target.value)} />
             </div>
+            <button type="button" onClick={() => setGroupBy((v) => !v)} className={`self-end px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${groupBy ? 'bg-primary text-white border-primary' : 'bg-surface text-text-muted border-border hover:text-text-primary'}`}>
+              Group by Product
+            </button>
           </FilterBar>
 
           {filtered.length === 0 ? (
@@ -487,7 +492,13 @@ export default function InprocessInspectionPage() {
                   <th className="px-3 py-2 text-right font-medium text-text-muted">Actions</th>
                 </tr></thead>
                 <tbody className="divide-y divide-border">
-                  {paged.map((row) => (
+                  <InspectionGroup
+                    rows={paged}
+                    groupBy={groupBy}
+                    colSpan={13}
+                    getKey={(row) => row.partNumber || ''}
+                    getLabel={(key, count) => (<span>{key} <span className="font-normal text-text-muted">({count})</span></span>)}
+                    renderRow={(row) => (
                     <tr key={row.key} className="hover:bg-sidebar-hover transition-colors">
                       <td className="px-3 py-2">
                         <span className="text-text-primary font-medium">{row.inspectionNo || row.planId}</span>
@@ -514,7 +525,8 @@ export default function InprocessInspectionPage() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  )}
+                  />
                 </tbody>
               </table>
             </div>
@@ -668,7 +680,7 @@ export default function InprocessInspectionPage() {
                 editable={editing}
                 lockOthers={ootPending}
                 serialWarnings={{}}
-                onReadingChange={setReading}
+                                onReadingChange={setReading}
                 onRemoveSerial={removeSerial}
               />
             </div>

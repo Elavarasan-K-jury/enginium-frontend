@@ -15,6 +15,7 @@ import { useAuthStore } from '@/store/authStore'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { Pagination } from '@/components/ui/Pagination'
 import InspectionMatrix, { isOutOfTolerance } from '@/components/ui/InspectionMatrix'
+import { InspectionGroup } from '@/components/quality/InspectionGroup'
 import type { MatrixReading } from '@/components/ui/InspectionMatrix'
 import { Eye, Plus, Pencil, Trash2, AlertTriangle, Info, ShieldCheck, Play, X, CheckCircle } from 'lucide-react'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
@@ -56,6 +57,7 @@ export default function FinalInspectionPage() {
   const [selectedBatchNo, setSelectedBatchNo] = useState('')
   const [selectedProductNo, setSelectedProductNo] = useState('')
   const [selectedProcessId, setSelectedProcessId] = useState('')
+  const [groupBy, setGroupBy] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [mode, setMode] = useState<'view' | 'edit' | 'create'>('create')
@@ -71,7 +73,7 @@ export default function FinalInspectionPage() {
   const [creditedInspIds, setCreditedInspIds] = useState<Set<string>>(new Set())
   const [creditingId, setCreditingId] = useState<string | null>(null)
   useEffect(() => {
-    fetchQualityPlans({ limit: '200' }); fetchFinalInspections({ limit: '200' }); fetchInprocessInspections({ limit: '500' }); fetchBatches({ limit: '200' }); fetchProducts(); fetchWorkOrders(); fetchRouteCards({ limit: '200' }); fetchLogEntries({ limit: '500' })
+    fetchQualityPlans({ limit: '200' }); fetchFinalInspections({ limit: '200' }); fetchInprocessInspections({ limit: '500' }); fetchBatches({ limit: '200' }); fetchProducts(); fetchWorkOrders(); fetchRouteCards({ limit: '200' }); fetchLogEntries({ limit: '500' }); 
     getFGCredits({ limit: '500' })
       .then((res) => {
         const ids = (res.data || []).filter((c) => c.finalInspectionId && c.status !== 'Cancelled').map((c) => c.finalInspectionId as string)
@@ -573,6 +575,9 @@ export default function FinalInspectionPage() {
               <label className="block text-[11px] font-medium text-text-muted mb-1">Status</label>
               <Select className="w-44" options={[{ value: '', label: 'All Statuses' }, ...draftOpts]} value={status} onChange={(e) => setStatus(e.target.value)} />
             </div>
+            <button type="button" onClick={() => setGroupBy((v) => !v)} className={`self-end px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${groupBy ? 'bg-primary text-white border-primary' : 'bg-surface text-text-muted border-border hover:text-text-primary'}`}>
+              Group by Product
+            </button>
           </FilterBar>
 
           {filtered.length === 0 ? (
@@ -597,7 +602,13 @@ export default function FinalInspectionPage() {
                   <th className="px-3 py-2 text-right font-medium text-text-muted">Actions</th>
                 </tr></thead>
                 <tbody className="divide-y divide-border">
-                  {filtered.map((row) => (
+                  <InspectionGroup
+                    rows={filtered}
+                    groupBy={groupBy}
+                    colSpan={14}
+                    getKey={(row) => row.partNumber || ''}
+                    getLabel={(key, count) => (<span>{key} <span className="font-normal text-text-muted">({count})</span></span>)}
+                    renderRow={(row) => (
                     <tr key={row.key} className="hover:bg-sidebar-hover transition-colors">
                       <td className="px-3 py-2">
                         <span className="text-text-primary font-medium">{row.inspectionNo || row.planId}</span>
@@ -640,7 +651,8 @@ export default function FinalInspectionPage() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  )}
+                  />
                 </tbody>
               </table>
             </div>
@@ -763,7 +775,7 @@ export default function FinalInspectionPage() {
                 editable={editing}
                 lockOthers={ootPending}
                 serialWarnings={serialWarnings}
-                onReadingChange={setReading}
+                                onReadingChange={setReading}
                 onRemoveSerial={removeSerial}
               />
             </div>

@@ -63,27 +63,27 @@ export const useTrainingStore = create<TrainingStore>((set) => ({
   loading: false,
 
   fetchCategories: async (params) => {
-    const res = await api.getTrainingCategories(params)
+    const res = await api.getTrainingCategories({ limit: '200', ...params })
     set({ categories: res.data as TrainingCategory[] })
   },
   fetchItems: async (params) => {
-    const res = await api.getTrainingItems(params)
+    const res = await api.getTrainingItems({ limit: '200', ...params })
     set({ items: res.data as TrainingItem[] })
   },
   fetchPlans: async (params) => {
-    const res = await api.getTrainingPlans(params)
+    const res = await api.getTrainingPlans({ limit: '200', ...params })
     set({ plans: res.data as TrainingPlan[] })
   },
   fetchAssignments: async (params) => {
-    const res = await api.getTrainingAssignments(params)
+    const res = await api.getTrainingAssignments({ limit: '200', ...params })
     set({ assignments: res.data as TrainingAssignment[] })
   },
   fetchExternalTrainings: async (params) => {
-    const res = await api.getExternalTrainings(params)
+    const res = await api.getExternalTrainings({ limit: '200', ...params })
     set({ externalTrainings: (res.data || []) as ExternalTraining[] })
   },
   fetchStats: async (params) => {
-    const res = await api.getTrainingStats(params)
+    const res = await api.getTrainingStats({ limit: '200', ...params })
     set({ stats: res as TrainingStats })
   },
 
@@ -158,7 +158,7 @@ export const useTrainingStore = create<TrainingStore>((set) => ({
   },
 
   fetchSkillMatrices: async (params) => {
-    const res = await api.getSkillMatrices(params)
+    const res = await api.getSkillMatrices({ limit: '200', ...params })
     set({ skillMatrices: (res.data || []) as SkillMatrix[] })
   },
   addSkillMatrix: async (data) => {
@@ -176,7 +176,7 @@ export const useTrainingStore = create<TrainingStore>((set) => ({
   },
 
   fetchCompetencies: async (params) => {
-    const res = await api.getCompetencies(params)
+    const res = await api.getCompetencies({ limit: '200', ...params })
     set({ competencies: (res.data || []) as Competency[] })
   },
   addCompetency: async (data) => {

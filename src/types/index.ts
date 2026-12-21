@@ -614,6 +614,9 @@ export interface ProductDetail {
   drawingFileName: string | null
   processSheetFileUrl: string | null
   processSheetFileName: string | null
+  processSheetFiles?: { name: string | null; url: string }[]
+  productImageUrl?: string | null
+  productImageName?: string | null
   approvalStatus: string
   status: string | null
   sourceOrderNumber: string | null
@@ -1188,6 +1191,12 @@ export interface ProcessDetail {
   productId: string
   productNumber: string | null
   sequenceNo?: number | null
+  departmentId?: string | null
+  roleId?: string | null
+  departmentName?: string | null
+  roleName?: string | null
+  departmentArchived?: boolean
+  roleArchived?: boolean
   operationDetail: string
   description: string | null
   revision: string | null
@@ -1823,6 +1832,8 @@ export interface RejectionReturn {
 export interface RouteCardLine {
   id: string
   routeCardId: string
+  departmentId?: string | null
+  roleId?: string | null
   sequenceNo: number
   operationDetail: string
   description: string | null
@@ -1845,6 +1856,70 @@ export interface RouteCardLine {
   isFinalInspection?: boolean
 }
 
+export interface RouteCardProcessProgress {
+  sequenceNo: number
+  operationDetail: string
+  status: string
+  targetQty: number | null
+  producedQty: number
+  progressPercent: number | null
+  acceptedQty: number
+  rejectedQty: number
+  qaStatus: string
+  startedAt: string | null
+  completedAt: string | null
+  inspectionStatus: string | null
+  inspectionResult: string | null
+  inspectedBy: string | null
+  scheduledDate: string | null
+  taskStatus: 'Complete' | 'Pending' | 'Delayed'
+}
+
+export interface RouteCardProgress {
+  targetQty: number | null
+  progressPercent: number
+  completedProcesses: number
+  totalProcesses: number
+  currentProcess: string | null
+  nextProcess: string | null
+  lines: RouteCardProcessProgress[]
+}
+
+export interface DepartmentProcessStep extends RouteCardProcessProgress {
+  id: string
+  routeCardId: string
+  routeCardNo: string
+  workOrderId: string
+  batchId: string | null
+  productId: string | null
+  workOrderBatchNumber: string | null
+  partNumberName: string | null
+  unit: string | null
+  revision: string | null
+  routeCardDate: string | null
+  routeCardStatus: string
+  routeCardCreatedAt: string
+  departmentId: string | null
+  departmentName: string | null
+  departmentArchived: boolean
+  roleId: string | null
+  roleName: string | null
+  roleArchived: boolean
+  description: string | null
+  machineAssigned: string | null
+  isFinalInspection: boolean
+}
+
+export interface DepartmentProcessStepsMeta {
+  total: number
+  page: number
+  limit: number
+  scope: 'all' | 'my_role' | 'my_department'
+  canViewAll: boolean
+  myDepartmentId: string | null
+  myRoleId: string | null
+}
+
 export interface RouteCard {
   id: string
   routeCardNo: string
@@ -1859,6 +1934,7 @@ export interface RouteCard {
   totalOperations: number
   status: string
   lines?: RouteCardLine[]
+  progress?: RouteCardProgress
   createdAt: string
   updatedAt: string
 }
@@ -2300,6 +2376,12 @@ export interface TraceabilityProcess {
   rejectedQty: number
   inspectedBy: string
   status: string
+  targetQty?: number | null
+  producedQty?: number
+  progressPercent?: number | null
+  qaStatus?: string
+  inspectionStatus?: string | null
+  inspectionResult?: string | null
 }
 
 export interface TraceabilityLogEntry {
@@ -2642,6 +2724,7 @@ export interface StatusCount {
 export interface MaterialStats {
   purchaseOrders: {
     total: number
+    totalAmount?: number
     byStatus: StatusCount[]
     byMonth: MonthCount[]
   }
@@ -2689,6 +2772,29 @@ export interface ProductionStats {
   routeCards: { total: number; byStatus: StatusCount[]; byMonth: MonthCount[] }
   machineSchedules: { total: number; byStatus: StatusCount[] }
   logEntries: { total: number; byMonth: MonthCount[] }
+  kpis: {
+    jobDelays: {
+      delayedCards: number
+      delayedOperations: number
+      items: {
+        routeCardId: string
+        routeCardNo: string
+        delayedOperations: number
+        oldestScheduledDate: string
+      }[]
+    }
+    machineHours: {
+      totalHours: number
+      machineCount: number
+      byMachine: { machine: string; hours: number }[]
+    }
+    productionCount: {
+      produced: number
+      accepted: number
+      rejected: number
+      byMonth: { month: string | null; quantity: number }[]
+    }
+  }
 }
 
 export interface QualityStats {
@@ -3058,11 +3164,17 @@ export interface NotificationPreference {
 export interface NotificationLog {
   id: string
   eventKey: string
+  source: string
   subject: string
+  body: string | null
+  link: string | null
+  data: Record<string, unknown>
   recipients: string[]
   ccRecipients: string[]
   status: 'pending' | 'sent' | 'failed'
   error: string | null
+  messageId: string | null
+  resentFromId: string | null
   sentAt: string | null
   createdAt: string
 }
@@ -3082,6 +3194,123 @@ export interface InAppNotificationFeed {
   enabled: boolean
   unreadCount: number
   notifications: InAppNotification[]
+}
+
+export interface TatReminderStep {
+  key: string
+  label: string
+  timing: 'before' | 'on' | 'after'
+  days: number
+  severity: 'info' | 'warning' | 'critical'
+}
+
+export interface TatReminderRecipients {
+  roles: string[]
+  users: string[]
+  includeAssignee: boolean
+}
+
+export interface TatReminderRule {
+  id: string
+  plantId: string | null
+  name: string
+  module: string
+  sourceKey: string
+  description: string | null
+  startField: string | null
+  dueField: string | null
+  durationValue: number | null
+  durationUnit: 'days' | 'weeks' | 'months' | null
+  openStatuses: string[]
+  closedStatuses: string[]
+  reminderSteps: TatReminderStep[]
+  recipients: TatReminderRecipients
+  channels: ('in_app' | 'email')[]
+  subjectTemplate: string | null
+  bodyTemplate: string | null
+  lookaheadDays: number
+  lookbackDays: number
+  isActive: boolean
+  counts?: { open: number; resolved: number; total: number }
+  createdAt: string
+  updatedAt: string
+}
+
+export interface TatReminderSource {
+  key: string
+  module: string
+  label: string
+  openStatuses: string[]
+  closedStatuses: string[]
+  dueFields: { column: string; label: string }[]
+  startFields: { column: string; label: string }[]
+  defaultDueField: string | null
+  defaultStartField: string | null
+  link: string | null
+  permissionSlug: string
+  roleHint: string | null
+  supportsAssignee: boolean
+}
+
+export interface TatReminderEvent {
+  id: string
+  ruleId: string
+  module: string
+  sourceKey: string
+  sourceRecordId: string
+  plantId: string | null
+  recordLabel: string | null
+  dueAt: string
+  stepKey: string
+  stepLabel: string | null
+  severity: 'info' | 'warning' | 'critical'
+  title: string
+  body: string | null
+  link: string | null
+  status: 'pending' | 'sent' | 'acknowledged' | 'dismissed' | 'resolved' | 'failed'
+  channels: string[]
+  delivery: Record<string, unknown>
+  sentAt: string | null
+  acknowledgedAt: string | null
+  dismissedAt: string | null
+  resolvedAt: string | null
+  resolutionReason: string | null
+  metadata: { sourceLabel?: string; ref?: string; assigneeId?: string | null; daysRemaining?: number }
+  createdAt: string
+  updatedAt: string
+  rule?: TatReminderRule
+}
+
+export interface TatReminderSummary {
+  total: number
+  overdue: number
+  dueSoon: number
+  critical: number
+  acknowledged: number
+  resolved: number
+  byModule: { module: string; count: number }[]
+  upcoming: TatReminderEvent[]
+}
+
+export interface TatReminderRun {
+  id: string
+  startedAt: string
+  finishedAt: string | null
+  status: string
+  triggeredBy: string
+  rulesEvaluated: number
+  recordsScanned: number
+  eventsCreated: number
+  eventsSent: number
+  eventsFailed: number
+  eventsResolved: number
+  durationMs: number | null
+  errors: string[]
+}
+
+export interface TatRecipientOptions {
+  roles: { slug: string; name: string }[]
+  users: { id: string; email: string; roleSlug: string | null; roleName: string | null }[]
 }
 
 export interface DataWipeInfo {

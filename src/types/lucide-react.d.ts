@@ -20,6 +20,7 @@ declare module 'lucide-react' {
   export const Ban: Icon
   export const Bell: Icon
   export const BellOff: Icon
+  export const BellRing: Icon
   export const Box: Icon
   export const Boxes: Icon
   export const Building2: Icon
@@ -47,6 +48,8 @@ declare module 'lucide-react' {
   export const CreditCard: Icon
   export const Cpu: Icon
   export const Database: Icon
+  export const Download: Icon
+  export const Edit3: Icon
   export const ExternalLink: Icon
   export const Eye: Icon
   export const EyeOff: Icon

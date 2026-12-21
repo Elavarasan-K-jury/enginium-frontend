@@ -46,19 +46,19 @@ export const useSalesStore = create<SalesStore>((set) => ({
   loading: false,
 
   fetchCustomers: async (params) => {
-    set({ customers: (await api.withPickerFallback(api.getSalesCustomers(params), api.getSalesCustomerOptions)) as SalesCustomer[] })
+    set({ customers: (await api.withPickerFallback(api.getSalesCustomers({ limit: '200', ...params }), api.getSalesCustomerOptions)) as SalesCustomer[] })
   },
   fetchQuotations: async (params) => {
-    set({ quotations: await api.withPickerFallback(api.getQuotations(params), api.getQuotationOptions as () => Promise<Quotation[]>) })
+    set({ quotations: await api.withPickerFallback(api.getQuotations({ limit: '200', ...params }), api.getQuotationOptions as () => Promise<Quotation[]>) })
   },
   fetchCustomerOrders: async (params) => {
-    set({ customerOrders: await api.withPickerFallback(api.getCustomerOrders(params), api.getCustomerOrderOptions as () => Promise<CustomerOrder[]>) })
+    set({ customerOrders: await api.withPickerFallback(api.getCustomerOrders({ limit: '200', ...params }), api.getCustomerOrderOptions as () => Promise<CustomerOrder[]>) })
   },
   fetchWorkOrders: async (params) => {
-    set({ workOrders: await api.withPickerFallback(api.getWorkOrders(params), api.getWorkOrderOptions as () => Promise<WorkOrder[]>) })
+    set({ workOrders: await api.withPickerFallback(api.getWorkOrders({ limit: '200', ...params }), api.getWorkOrderOptions as () => Promise<WorkOrder[]>) })
   },
   fetchSaleInvoices: async (params) => {
-    set({ saleInvoices: await api.withPickerFallback(api.getSaleInvoices(params), api.getSaleInvoiceOptions as () => Promise<SaleInvoice[]>) })
+    set({ saleInvoices: await api.withPickerFallback(api.getSaleInvoices({ limit: '200', ...params }), api.getSaleInvoiceOptions as () => Promise<SaleInvoice[]>) })
   },
 
   addCustomer: async (data) => {

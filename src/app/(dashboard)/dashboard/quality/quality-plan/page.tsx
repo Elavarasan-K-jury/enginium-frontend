@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
-import { createPortal } from 'react-dom'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -18,7 +17,7 @@ import { useSettingsStore } from '@/store/settingsStore'
 import { useAuthStore } from '@/store/authStore'
 import { normalizeUnitValue } from '@/lib/units'
 import { getPartOptions } from '@/lib/api'
-import { Eye, Plus, Pencil, Trash2, Copy, Upload, FileDown, Info, ChevronDown, X, Check, Search } from 'lucide-react'
+import { Eye, Plus, Pencil, Trash2, Copy, Upload, FileDown, Info, ChevronDown, X, Check } from 'lucide-react'
 import { toast } from '@/components/ui/Toast'
 import { inDateRange } from '@/lib/utils'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
@@ -118,95 +117,6 @@ function parseCsv(text: string): string[][] {
   }
   if (cur.length || row.length) { row.push(cur); rows.push(row) }
   return rows.filter((r) => r.some((c) => c.trim() !== ''))
-}
-
-function InstrumentPicker({ options, value, onChange, disabled = false }: { options: { value: string; label: string }[]; value: string; onChange: (v: string) => void; disabled?: boolean }) {
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [pos, setPos] = useState<{ top: number; left: number; below: boolean } | null>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
-  const selected = options.find((o) => o.value === value)
-
-  useEffect(() => {
-    function onClick(e: MouseEvent) {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node) && triggerRef.current && !triggerRef.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
-  }, [])
-
-  useEffect(() => {
-    if (!open || !triggerRef.current) return
-    const rect = triggerRef.current.getBoundingClientRect()
-    const panelH = 320
-    const below = rect.bottom + panelH < window.innerHeight - 8
-    setPos({
-      left: Math.min(rect.left, window.innerWidth - 340),
-      top: below ? rect.bottom + 4 : Math.max(8, rect.top - panelH - 4),
-      below,
-    })
-  }, [open])
-
-  const filtered = options.filter((o) => {
-    const q = query.trim().toLowerCase()
-    return !q || o.label.toLowerCase().includes(q)
-  })
-
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        ref={triggerRef}
-        disabled={disabled}
-        onClick={() => setOpen((prev) => !prev)}
-        className={`flex h-8 w-full min-w-[170px] items-center justify-between gap-2 rounded-md border px-2 text-left text-xs transition-colors ${disabled ? 'cursor-default border-transparent' : 'border-border bg-background text-text-primary hover:border-primary'} ${value ? 'text-text-primary' : 'text-text-muted'}`}
-      >
-        <span className="truncate">{selected ? selected.label : 'Select instrument...'}</span>
-        <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && pos && createPortal(
-        <div
-          ref={panelRef}
-          className={`fixed z-[100] w-[320px] rounded-lg border border-border bg-surface-muted shadow-xl flex flex-col ${pos.below ? '' : 'flex-col-reverse'}`}
-          style={{ top: pos.top, left: pos.left }}
-        >
-          <div className="relative p-2 border-b border-border shrink-0">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted pointer-events-none" />
-            <input
-              type="text"
-              autoFocus
-              autoComplete="off"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search instrument..."
-              className="w-full rounded-md border border-border bg-background pl-8 pr-2 py-1.5 text-xs text-text-primary outline-none focus:border-primary focus:ring-1 focus:ring-primary/40"
-            />
-          </div>
-          <div className="flex-1 min-h-0 overflow-y-auto">
-            <ul className="py-1">
-              {filtered.length === 0 ? (
-                <li className="px-3 py-2 text-xs text-text-muted">No instruments found</li>
-              ) : (
-                filtered.map((o) => (
-                  <li key={o.value}>
-                    <button
-                      type="button"
-                      className={`w-full text-left px-3 py-2 text-xs hover:bg-sidebar-hover ${o.value === value ? 'bg-primary/10 text-primary font-medium' : 'text-text-primary'}`}
-                      onClick={() => { onChange(o.value); setOpen(false); setQuery('') }}
-                    >
-                      {o.label}
-                    </button>
-                  </li>
-                ))
-              )}
-            </ul>
-          </div>
-        </div>,
-        document.body
-      )}
-    </div>
-  )
 }
 
 export default function QualityPlanPage() {
@@ -421,7 +331,7 @@ export default function QualityPlanPage() {
       lines: orderedPlanLines<LineForm | QualityPlanLine>(item.lines && item.lines.length ? item.lines : [{ ...emptyLine(), characteristic: '' }]).map((l) => ({
         balloonNo: l.balloonNo || '', zone: l.zone || '', dimnDesc: l.dimnDesc || '',
         characteristic: l.characteristic, basicDimn: l.basicDimn || '', unit: l.unit || '',
-        tolLower: l.tolLower || '', tolUpper: l.tolUpper || '', instrumentRequired: l.instrumentRequired || '',
+        tolLower: l.tolLower || '', tolUpper: l.tolUpper || '', instrumentRequired: l.instrumentRequired || ''
       })),
     })
     setErrors({})
@@ -443,7 +353,7 @@ export default function QualityPlanPage() {
       lines: orderedPlanLines(item.lines).map((l) => ({
         balloonNo: l.balloonNo || '', zone: l.zone || '', dimnDesc: l.dimnDesc || '',
         characteristic: l.characteristic, basicDimn: l.basicDimn || '', unit: l.unit || '',
-        tolLower: l.tolLower || '', tolUpper: l.tolUpper || '', instrumentRequired: l.instrumentRequired || '',
+        tolLower: l.tolLower || '', tolUpper: l.tolUpper || '', instrumentRequired: l.instrumentRequired || ''
       })),
     })
     setErrors({})
@@ -471,7 +381,7 @@ export default function QualityPlanPage() {
       .map((l) => ({
         balloonNo: l.balloonNo, zone: l.zone, dimnDesc: l.dimnDesc,
         characteristic: l.characteristic, basicDimn: l.basicDimn, unit: l.unit,
-        tolLower: l.tolLower, tolUpper: l.tolUpper, instrumentRequired: l.instrumentRequired,
+        tolLower: l.tolLower, tolUpper: l.tolUpper, instrumentRequired: l.instrumentRequired
       }))
     setSaving(true)
     try {
@@ -509,7 +419,7 @@ export default function QualityPlanPage() {
     setViewLines(orderedPlanLines(item.lines).map((l) => ({
       balloonNo: l.balloonNo || '', zone: l.zone || '', dimnDesc: l.dimnDesc || '',
       characteristic: l.characteristic, basicDimn: l.basicDimn || '', unit: l.unit || '',
-      tolLower: l.tolLower || '', tolUpper: l.tolUpper || '', instrumentRequired: l.instrumentRequired || '',
+      tolLower: l.tolLower || '', tolUpper: l.tolUpper || '', instrumentRequired: l.instrumentRequired || ''
     })))
     setEditingRow(null)
     setViewerError('')
@@ -538,7 +448,7 @@ export default function QualityPlanPage() {
         lines: viewLines.map((l) => ({
           balloonNo: l.balloonNo, zone: l.zone, dimnDesc: l.dimnDesc,
           characteristic: l.characteristic, basicDimn: l.basicDimn, unit: l.unit,
-          tolLower: l.tolLower, tolUpper: l.tolUpper, instrumentRequired: l.instrumentRequired,
+          tolLower: l.tolLower, tolUpper: l.tolUpper, instrumentRequired: l.instrumentRequired
         })),
       })
       setViewPlanId(null)
@@ -819,11 +729,7 @@ export default function QualityPlanPage() {
                           {isView ? (
                             <span className={line.instrumentRequired ? '' : 'text-text-muted'}>{line.instrumentRequired || '-'}</span>
                           ) : (
-                            <InstrumentPicker
-                              options={instOpts}
-                              value={line.instrumentRequired}
-                              onChange={(v) => setLine(idx, 'instrumentRequired', v)}
-                            />
+                            <Select id={`inst-${idx}`} options={[{ value: '', label: 'Select instrument...' }, ...instOpts]} value={line.instrumentRequired} onChange={(e) => setLine(idx, 'instrumentRequired', e.target.value)} />
                           )}
                         </td>
                         {!isView && (
@@ -940,11 +846,7 @@ export default function QualityPlanPage() {
                         ))}
                         <td className="px-3 py-2">
                           {editingRow === i ? (
-                            <InstrumentPicker
-                              options={instOpts}
-                              value={l.instrumentRequired}
-                              onChange={(v) => setViewLine(i, 'instrumentRequired', v)}
-                            />
+                            <Select id={`inst-${i}`} options={[{ value: '', label: 'Select instrument...' }, ...instOpts]} value={l.instrumentRequired} onChange={(e) => setViewLine(i, 'instrumentRequired', e.target.value)} />
                           ) : (
                             <span className={l.instrumentRequired ? '' : 'text-text-muted'}>{l.instrumentRequired || '-'}</span>
                           )}
