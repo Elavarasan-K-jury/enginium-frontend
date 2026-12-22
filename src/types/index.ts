@@ -2457,6 +2457,56 @@ export interface TraceabilityReport {
   generatedAt: string
 }
 
+export interface InspectionMovementReading {
+  balloonNo: string | null
+  characteristic: string | null
+  zone: string | null
+  dimnDesc: string | null
+  actualValue: string
+  result: string
+  remarks: string | null
+}
+
+export interface InspectionMovementStage {
+  type: 'Incoming' | 'In-process' | 'Final'
+  inspectionNo: string
+  date: string | null
+  result: string | null
+  status: string | null
+  inspectedBy: string | null
+  partNumber: string | null
+  supplierName: string | null
+  routeCardNo: string | null
+  operationDetail: string | null
+  batchNumber: string | null
+  qpRef: string | null
+  readings: InspectionMovementReading[]
+}
+
+export interface InspectionMovement {
+  serialNumber: string
+  currentStage: string
+  overallResult: string | null
+  stages: InspectionMovementStage[]
+}
+
+export interface InspectionMovementBoardItem {
+  serialNumber: string
+  currentStage: string
+  partNumber: string | null
+  batchNumber: string | null
+  lastResult: string | null
+  lastUpdated: string | null
+  readingCount: number | null
+}
+
+export interface InspectionMovementBoard {
+  data: InspectionMovementBoardItem[]
+  total: number
+  page: number
+  limit: number
+}
+
 export interface FAIIndexPart {
   id?: string
   indexNo: number | null

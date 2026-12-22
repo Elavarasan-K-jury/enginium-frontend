@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, Users, Building2, ShieldCheck, LogOut, Shield,
   ChevronDown, ChevronRight, Settings, HardDrive,
@@ -11,7 +11,7 @@ import {
   Search, FileText, Box,
   Eye, FileSpreadsheet, Cog, Cpu, Wrench, CheckCircle2,
   PackageSearch, Undo2, MessageSquare, Activity, GraduationCap, Tag, Mail, KeyRound, Database,
-  ClipboardCheck, CreditCard, Factory, FolderOpen, Warehouse, BellRing, Clock3,
+  ClipboardCheck, CreditCard, Factory, FolderOpen, Warehouse, BellRing, Clock3, ArrowRightLeft,
 } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useLicenseStore } from '@/store/licenseStore'
@@ -138,6 +138,7 @@ const qualityItems: NavItem[] = [
   { href: '/dashboard/quality/instrument', label: 'Instrument', icon: Settings, modulePrefix: 'QUALITY_INSTRUMENT', featureKey: 'instrument' },
   { href: '/dashboard/quality/calibration-plan', label: 'Calibration Plan', icon: ClipboardList, modulePrefix: 'QUALITY_CALIBRATION_PLAN', featureKey: 'calibration_plan' },
   { href: '/dashboard/quality/traceability', label: 'Traceability', icon: PackageSearch, modulePrefix: 'QUALITY_TRACEABILITY', featureKey: 'traceability' },
+  { href: '/dashboard/quality/inspection-movement', label: 'Inspection Movement', icon: ArrowRightLeft, modulePrefix: 'QUALITY_INSPECTION_MOVEMENT', featureKey: 'inspection_movement' },
 ]
 
 const trainingItems = [
@@ -177,8 +178,7 @@ export function Sidebar() {
   const multiLevelOrg = useCapabilityStore((s) => s.multiLevelOrg)
   const hasRBAC = isSuperAdmin() || canManageRBAC()
   const { getName } = useFeatureNames()
-  const [hoveredSection, setHoveredSection] = useState<string | null>(null)
-  const [pinnedSection, setPinnedSection] = useState<string | null>(null)
+  const [openSection, setOpenSection] = useState<string | null>(null)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
   const [plantLabel, setPlantLabel] = useState('Plants')
 
@@ -281,36 +281,8 @@ export function Sidebar() {
     pathname === item.href || pathname.startsWith(item.href + '/')
   )
 
-  const activeSection = inSales ? 'sales'
-    : inDesign ? 'design'
-    : inEngineering ? 'engineering'
-    : inAdmin ? 'admin'
-    : inSys ? 'sys'
-    : inMaterial ? 'material'
-    : inProduction ? 'production'
-    : inMaintenance ? 'maintenance'
-    : inQuality ? 'quality'
-    : inTraining ? 'training'
-    : inSettings ? 'settings'
-    : null
-  const openSection = hoveredSection ?? activeSection ?? pinnedSection
   function toggleSection(key: string) {
-    setPinnedSection((prev) => (prev === key ? null : key))
-  }
-  const hoverCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  function handleSectionEnter(key: string) {
-    if (hoverCloseTimer.current) {
-      clearTimeout(hoverCloseTimer.current)
-      hoverCloseTimer.current = null
-    }
-    setHoveredSection(key)
-  }
-  function handleSectionLeave() {
-    if (hoverCloseTimer.current) clearTimeout(hoverCloseTimer.current)
-    hoverCloseTimer.current = setTimeout(() => {
-      setHoveredSection(null)
-      hoverCloseTimer.current = null
-    }, 150)
+    setOpenSection((prev) => (prev === key ? null : key))
   }
 
   return (
@@ -356,7 +328,7 @@ export function Sidebar() {
         )}
 
         {visibleSales.length > 0 && (
-          <div onMouseEnter={() => handleSectionEnter('sales')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('sales')}
               className={sectionCls(inSales)}
@@ -390,7 +362,7 @@ export function Sidebar() {
         )}
 
         {visibleDesign.length > 0 && (
-          <div onMouseEnter={() => handleSectionEnter('design')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('design')}
               className={sectionCls(inDesign)}
@@ -420,7 +392,7 @@ export function Sidebar() {
         )}
 
         {visibleEngineering.length > 0 && (
-          <div onMouseEnter={() => handleSectionEnter('engineering')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('engineering')}
               className={sectionCls(inEngineering)}
@@ -454,7 +426,7 @@ export function Sidebar() {
         )}
 
         {visibleMaterial.length > 0 && (
-          <div onMouseEnter={() => handleSectionEnter('material')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('material')}
               className={sectionCls(inMaterial)}
@@ -488,7 +460,7 @@ export function Sidebar() {
         )}
 
         {visibleProduction.length > 0 && (
-          <div onMouseEnter={() => handleSectionEnter('production')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('production')}
               className={sectionCls(inProduction)}
@@ -522,7 +494,7 @@ export function Sidebar() {
         )}
 
         {visibleMaintenance.length > 0 && (
-          <div onMouseEnter={() => handleSectionEnter('maintenance')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('maintenance')}
               className={sectionCls(inMaintenance)}
@@ -556,7 +528,7 @@ export function Sidebar() {
         )}
 
         {visibleQuality.length > 0 && (
-          <div onMouseEnter={() => handleSectionEnter('quality')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('quality')}
               className={sectionCls(inQuality)}
@@ -590,7 +562,7 @@ export function Sidebar() {
         )}
 
         {visibleTraining.length > 0 && (
-          <div onMouseEnter={() => handleSectionEnter('training')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('training')}
               className={sectionCls(inTraining)}
@@ -624,7 +596,7 @@ export function Sidebar() {
         )}
 
         {visibleAdmin.length > 0 && (
-          <div onMouseEnter={() => handleSectionEnter('admin')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('admin')}
               className={sectionCls(inAdmin)}
@@ -658,7 +630,7 @@ export function Sidebar() {
         )}
 
         {sa && (
-          <div onMouseEnter={() => handleSectionEnter('sys')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('sys')}
               className={sectionCls(inSys)}
@@ -692,7 +664,7 @@ export function Sidebar() {
         )}
 
         {visibleSettings.length > 0 && (
-          <div onMouseEnter={() => handleSectionEnter('settings')} onMouseLeave={handleSectionLeave}>
+          <div>
             <button
               onClick={() => toggleSection('settings')}
               className={sectionCls(inSettings)}

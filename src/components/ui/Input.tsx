@@ -1,14 +1,16 @@
 'use client'
 
 import { cn } from '@/lib/utils'
+import { Loader2 } from 'lucide-react'
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string
   error?: string
   helperText?: string
+  loading?: boolean
 }
 
-export function Input({ label, error, helperText, className, id, ...props }: InputProps) {
+export function Input({ label, error, helperText, className, id, loading, ...props }: InputProps) {
   return (
     <div className="space-y-1 group">
       {label && (
@@ -16,19 +18,27 @@ export function Input({ label, error, helperText, className, id, ...props }: Inp
           {label}
         </label>
       )}
-      <input
-        id={id}
-        autoComplete="off"
-        className={cn(
-          'block w-full rounded-lg border px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-text-muted/40',
-          'bg-surface text-text-primary border-border focus:border-primary focus:ring-1 focus:ring-primary',
-          'disabled:bg-surface-muted disabled:text-text-muted disabled:cursor-default disabled:placeholder:text-text-muted/30',
-          'read-only:bg-surface-muted read-only:text-text-muted read-only:cursor-default read-only:placeholder:text-text-muted/30',
-          error ? 'border-error' : '',
-          className
+      <div className="relative">
+        <input
+          id={id}
+          autoComplete="off"
+          className={cn(
+            'block w-full rounded-lg border px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-text-muted/40',
+            'bg-surface text-text-primary border-border focus:border-primary focus:ring-1 focus:ring-primary',
+            'disabled:bg-surface-muted disabled:text-text-muted disabled:cursor-default disabled:placeholder:text-text-muted/30',
+            'read-only:bg-surface-muted read-only:text-text-muted read-only:cursor-default read-only:placeholder:text-text-muted/30',
+            error ? 'border-error' : '',
+            loading ? 'pr-9' : '',
+            className
+          )}
+          {...props}
+        />
+        {loading && (
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-primary pointer-events-none">
+            <Loader2 className="w-4 h-4 animate-spin" />
+          </span>
         )}
-        {...props}
-      />
+      </div>
       {error ? <p className="text-sm text-error">{error}</p> : helperText ? <p className="text-xs text-text-muted">{helperText}</p> : null}
     </div>
   )

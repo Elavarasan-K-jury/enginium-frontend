@@ -25,6 +25,7 @@ import type { BOM, LastPurchase, MaterialPurchaseOrder, POTerm } from '@/types'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
 import { toast } from '@/components/ui/Toast'
+import { parseGstin } from '@/lib/gstin'
 
 interface LineForm {
   key: string; partNumber: string; description: string; revision: string; quantity: number | null; unit: string; requiredDate: string; note: string
@@ -99,6 +100,7 @@ export default function PurchaseOrderPage() {
   const [errors, setErrors] = useState<Errors>({})
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set())
   const [saving, setSaving] = useState(false)
+  const [gstinLoading, setGstinLoading] = useState(false)
   const [lastPurchases, setLastPurchases] = useState<Record<string, LastPurchase>>({})
   const [paymentPo, setPaymentPo] = useState<MaterialPurchaseOrder | null>(null)
   const [paymentType, setPaymentType] = useState<'advance' | 'full' | 'balance'>('full')
@@ -419,6 +421,22 @@ export default function PurchaseOrderPage() {
   function setVal<K extends keyof FormData>(k: K, v: FormData[K]) {
     setForm((prev) => ({ ...prev, [k]: v }))
     if (errors[k]) setErrors((prev) => { const n = { ...prev }; delete n[k]; return n })
+  }
+
+  function applyShippingGstin(value: string) {
+    if (mode === 'view') return
+    const raw = value.trim()
+    if (!raw) return
+    const info = parseGstin(raw)
+    if (!info.valid) {
+      if (info.error) toast.warning(`GSTIN: ${info.error}`)
+      return
+    }
+    setGstinLoading(true)
+    setTimeout(() => {
+      setForm((prev) => ({ ...prev, shippingState: info.state, shippingStateCode: info.stateCode }))
+      setGstinLoading(false)
+    }, 600)
   }
 
   function toggleTerm(termId: string) {
@@ -1018,7 +1036,7 @@ export default function PurchaseOrderPage() {
                   <Input id="poShipAddr4" label="Shipping Address Line 4" placeholder="Address line 4" value={form.shippingAddressLine4} onChange={(e) => setVal('shippingAddressLine4', e.target.value)} />
                   <Input id="poShipState" label="State" placeholder="e.g. Karnataka" value={form.shippingState} onChange={(e) => setVal('shippingState', e.target.value)} />
                   <Input id="poShipStateCode" label="State Code" placeholder="e.g. 29" value={form.shippingStateCode} onChange={(e) => setVal('shippingStateCode', e.target.value)} />
-                  <Input id="poShipGstin" label="GSTIN" placeholder="GSTIN number" maxLength={50} value={form.shippingGstin} onChange={(e) => setVal('shippingGstin', e.target.value)} />
+                  <Input id="poShipGstin" label="GSTIN" placeholder="GSTIN number" maxLength={50} value={form.shippingGstin} onChange={(e) => setVal('shippingGstin', e.target.value)} onBlur={() => applyShippingGstin(form.shippingGstin)} loading={gstinLoading} />
                 </>
               ) : null}
             </div>

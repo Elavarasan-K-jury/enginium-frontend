@@ -82,6 +82,7 @@ const MODULES: ModuleDef[] = [
   { key: 'calibration-plan-q', label: 'Calibration Plan', href: '/dashboard/quality/calibration-plan', icon: Search, section: 'Quality', keywords: ['calibration', 'calibration plan', 'calibrate'] },
   { key: 'fg-credit', label: 'FG Credit', href: '/dashboard/quality/fg-credit', icon: Search, section: 'Quality', keywords: ['fg credit', 'finished goods credit', 'fg', 'credit'] },
   { key: 'traceability', label: 'Traceability', href: '/dashboard/quality/traceability', icon: Search, section: 'Quality', keywords: ['traceability', 'batch trace', 'lot trace', 'genealogy'] },
+  { key: 'inspection-movement', label: 'Inspection Movement', href: '/dashboard/quality/inspection-movement', icon: Search, section: 'Quality', keywords: ['inspection movement', 'serial movement', 'inspection flow', 'inspection line'] },
   { key: '8d-report', label: '8D Report', href: '/dashboard/quality/eight-d-report', icon: Search, section: 'Quality', keywords: ['8d', '8d report', 'eight d', 'corrective action'] },
   { key: 'wip', label: 'Work In Progress', href: '/dashboard/production/wip', icon: Search, section: 'Production', keywords: ['wip', 'work in progress', 'work-in-progress'] },
   { key: 'training-categories', label: 'Training Categories', href: '/dashboard/training/categories', icon: GraduationCap, section: 'Training', keywords: ['training category', 'categories', 'training'] },

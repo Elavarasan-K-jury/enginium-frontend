@@ -15,6 +15,7 @@ import { useAuthStore } from '@/store/authStore'
 import { Eye, Plus, Pencil, Trash2 } from 'lucide-react'
 import { toast } from '@/components/ui/Toast'
 import { inDateRange } from '@/lib/utils'
+import { parseGstin } from '@/lib/gstin'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
 import type { SalesCustomer } from '@/types'
 
@@ -60,6 +61,7 @@ export default function SalesCustomerDetailPage() {
   const [form, setForm] = useState<FormData>({ ...emptyForm })
   const [errors, setErrors] = useState<Errors>({})
   const [saving, setSaving] = useState(false)
+  const [gstinLoading, setGstinLoading] = useState<'' | 'billing' | 'shipping'>('')
 
   const activeSegments = customerSegments.filter((s) => s.isActive)
   const segmentOpts = activeSegments.map((s) => ({ value: s.name, label: s.name }))
@@ -200,6 +202,24 @@ function openView(item: SalesCustomer) {
     if (errors[k]) setErrors((prev) => { const n = { ...prev }; delete n[k]; return n })
   }
 
+  function applyGstin(kind: 'billing' | 'shipping', value: string) {
+    if (mode === 'view') return
+    const raw = value.trim()
+    if (!raw) return
+    const info = parseGstin(raw)
+    if (!info.valid) {
+      if (info.error) toast.warning(`GSTIN: ${info.error}`)
+      return
+    }
+    setGstinLoading(kind)
+    setTimeout(() => {
+      setForm((prev) => kind === 'billing'
+        ? { ...prev, state: info.state, country: info.country, panNo: prev.panNo.trim() ? prev.panNo : info.pan }
+        : { ...prev, shippingState: info.state, shippingCountry: info.country })
+      setGstinLoading('')
+    }, 600)
+  }
+
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)))
@@ -313,7 +333,7 @@ function openView(item: SalesCustomer) {
             <Input id="country" label="Country" placeholder="e.g. India" value={form.country} onChange={(e) => setVal('country', e.target.value)} />
             <Input id="pincode" label="Pincode" placeholder="e.g. 400001" value={form.pincode} onChange={(e) => setVal('pincode', e.target.value)} />
             <Input id="state" label="State" placeholder="e.g. Maharashtra" value={form.state} onChange={(e) => setVal('state', e.target.value)} />
-            <Input id="gstinNo" label="GSTIN No" placeholder="e.g. 27AABCU9603R1ZN" value={form.gstinNo} onChange={(e) => setVal('gstinNo', e.target.value)} />
+            <Input id="gstinNo" label="GSTIN No" placeholder="e.g. 27AABCU9603R1ZN" value={form.gstinNo} onChange={(e) => setVal('gstinNo', e.target.value)} onBlur={() => applyGstin('billing', form.gstinNo)} loading={gstinLoading === 'billing'} />
             <Input id="panNo" label="PAN No" placeholder="e.g. ABCDE1234F" value={form.panNo} onChange={(e) => setVal('panNo', e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-4">
@@ -365,7 +385,7 @@ function openView(item: SalesCustomer) {
                 <Input id="custShipCountry" label="Shipping Country" placeholder="e.g. India" value={form.shippingCountry} onChange={(e) => setVal('shippingCountry', e.target.value)} />
                 <Input id="custShipPincode" label="Shipping Pincode" placeholder="e.g. 411013" value={form.shippingPincode} onChange={(e) => setVal('shippingPincode', e.target.value)} />
                 <Input id="custShipState" label="Shipping State" placeholder="e.g. Maharashtra" value={form.shippingState} onChange={(e) => setVal('shippingState', e.target.value)} />
-                <Input id="custShipGstin" label="Shipping GSTIN" placeholder="e.g. 27AABCU9603R1ZN" value={form.shippingGstinNo} onChange={(e) => setVal('shippingGstinNo', e.target.value)} />
+                <Input id="custShipGstin" label="Shipping GSTIN" placeholder="e.g. 27AABCU9603R1ZN" value={form.shippingGstinNo} onChange={(e) => setVal('shippingGstinNo', e.target.value)} onBlur={() => applyGstin('shipping', form.shippingGstinNo)} loading={gstinLoading === 'shipping'} />
               </div>
             )}
           </div>

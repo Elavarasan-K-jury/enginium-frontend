@@ -17,6 +17,7 @@ import { uploadFile } from '@/lib/api'
 import { Eye, Plus, Pencil, Trash2, FileText } from 'lucide-react'
 import type { SupplierDetail } from '@/types'
 import { toast } from '@/components/ui/Toast'
+import { parseGstin } from '@/lib/gstin'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
 
@@ -65,6 +66,7 @@ export default function SupplierDetailPage() {
   const [panDoc, setPanDoc] = useState<File | null>(null)
   const [regDoc, setRegDoc] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [gstinLoading, setGstinLoading] = useState(false)
   const [preview, setPreview] = useState<{ url: string | null; title: string } | null>(null)
 
   const approvedCount = suppliers.filter((s) => s.isSupplierActive).length
@@ -204,6 +206,22 @@ function openView(item: SupplierDetail) {
     if (errors[k]) setErrors((prev) => { const n = { ...prev }; delete n[k]; return n })
   }
 
+  function applyGstin(value: string) {
+    if (mode === 'view') return
+    const raw = value.trim()
+    if (!raw) return
+    const info = parseGstin(raw)
+    if (!info.valid) {
+      if (info.error) toast.warning(`GSTIN: ${info.error}`)
+      return
+    }
+    setGstinLoading(true)
+    setTimeout(() => {
+      setForm((prev) => ({ ...prev, panNo: prev.panNo.trim() ? prev.panNo : info.pan }))
+      setGstinLoading(false)
+    }, 600)
+  }
+
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)))
@@ -337,7 +355,7 @@ function openView(item: SupplierDetail) {
             <Input id="addressLine2" label="Address Line 2 *" placeholder="e.g. Phase 2" value={form.addressLine2} onChange={(e) => setVal('addressLine2', e.target.value)} error={errors.addressLine2} />
             <Input id="addressLine3" label="Address Line 3" placeholder="e.g. Pune" value={form.addressLine3} onChange={(e) => setVal('addressLine3', e.target.value)} />
             <Input id="addressLine4" label="Address Line 4" placeholder="e.g. Maharashtra" value={form.addressLine4} onChange={(e) => setVal('addressLine4', e.target.value)} />
-            <Input id="gstinNo" label="GSTIN No *" placeholder="e.g. 27AABCU9603R1ZN" value={form.gstinNo} onChange={(e) => setVal('gstinNo', e.target.value)} error={errors.gstinNo} />
+            <Input id="gstinNo" label="GSTIN No *" placeholder="e.g. 27AABCU9603R1ZN" value={form.gstinNo} onChange={(e) => setVal('gstinNo', e.target.value)} onBlur={() => applyGstin(form.gstinNo)} loading={gstinLoading} error={errors.gstinNo} />
             <Input id="panNo" label="PAN No" placeholder="e.g. ABCDE1234F" value={form.panNo} onChange={(e) => setVal('panNo', e.target.value)} />
           </div>
           <div>

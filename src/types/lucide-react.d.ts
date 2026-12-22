@@ -13,6 +13,7 @@ declare module 'lucide-react' {
   export const AlertTriangle: Icon
   export const ArrowLeft: Icon
   export const ArrowRight: Icon
+  export const ArrowRightLeft: Icon
   export const ArrowUpDown: Icon
   export const ArrowUpRight: Icon
   export const Award: Icon

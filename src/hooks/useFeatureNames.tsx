@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/authStore'
 const DEFAULT_NAMES: Record<string, string> = {
   quality_plan: 'Quality Plan',
   traceability: 'Traceability',
+  inspection_movement: 'Inspection Movement',
   incoming_inspection: 'Incoming Inspection',
   inprocess_inspection: 'In-process Inspection',
   final_inspection: 'Final Inspection',

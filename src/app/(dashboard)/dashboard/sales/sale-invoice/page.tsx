@@ -18,6 +18,7 @@ import { useAuthStore } from '@/store/authStore'
 import { getFGCredits, updateFGCredit, getCompany } from '@/lib/api'
 import { Eye, Plus, Pencil, Trash2, CheckCircle, Printer, Minus } from 'lucide-react'
 import { toast } from '@/components/ui/Toast'
+import { parseGstin } from '@/lib/gstin'
 
 function errorMessage(err: unknown, fallback: string) {
   if (typeof err === 'object' && err !== null && 'response' in err) {
@@ -387,6 +388,7 @@ export default function SaleInvoicePage() {
   const [form, setForm] = useState<FormData>({ ...emptyForm, lines: [newLine()] })
   const [errors, setErrors] = useState<Errors>({})
   const [saving, setSaving] = useState(false)
+  const [gstinLoading, setGstinLoading] = useState<'' | 'billing' | 'shipping'>('')
   const [fgCredits, setFgCredits] = useState<FGCredit[]>([])
   const [pendingFgId, setPendingFgId] = useState<string | null>(null)
   const [pickedFgIds, setPickedFgIds] = useState<string[]>([])
@@ -585,6 +587,28 @@ export default function SaleInvoicePage() {
       return next
     })
     if (errors[k]) setErrors((prev) => { const n = { ...prev }; delete n[k]; return n })
+  }
+
+  function applyGstin(kind: 'billing' | 'shipping', value: string) {
+    if (mode === 'view') return
+    const raw = value.trim()
+    if (!raw) return
+    const info = parseGstin(raw)
+    if (!info.valid) {
+      if (info.error) toast.warning(`GSTIN: ${info.error}`)
+      return
+    }
+    setGstinLoading(kind)
+    setTimeout(() => {
+      if (kind === 'billing') {
+        setVal('billingState', info.state)
+        setVal('billingStateCode', info.stateCode)
+      } else {
+        setVal('shippingState', info.state)
+        setVal('shippingStateCode', info.stateCode)
+      }
+      setGstinLoading('')
+    }, 600)
   }
 
   function pickCustomerOrder(orderNo: string) {
@@ -1033,7 +1057,7 @@ ${docNoFooterHtml('sales.sale_invoice')}</body></html>`
             <p className="text-[11px] font-semibold text-text-primary uppercase tracking-wide mb-2">Bill To (Buyer)</p>
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-border p-3">
               <Input id="bName" label="Name" value={form.billingName} onChange={(e) => setVal('billingName', e.target.value)} disabled={readonly} />
-              <Input id="bGstin" label="GSTIN" placeholder="29ABCDE1234F1Z5" value={form.billingGstin} onChange={(e) => setVal('billingGstin', e.target.value)} disabled={readonly} />
+              <Input id="bGstin" label="GSTIN" placeholder="29ABCDE1234F1Z5" value={form.billingGstin} onChange={(e) => setVal('billingGstin', e.target.value)} onBlur={() => applyGstin('billing', form.billingGstin)} loading={gstinLoading === 'billing'} disabled={readonly} />
               <Input id="bL1" label="Address Line 1" value={form.billingLine1} onChange={(e) => setVal('billingLine1', e.target.value)} disabled={readonly} />
               <Input id="bL2" label="Address Line 2" value={form.billingLine2} onChange={(e) => setVal('billingLine2', e.target.value)} disabled={readonly} />
               <Input id="bCity" label="City" value={form.billingCity} onChange={(e) => setVal('billingCity', e.target.value)} disabled={readonly} />
@@ -1054,7 +1078,7 @@ ${docNoFooterHtml('sales.sale_invoice')}</body></html>`
             {!form.sameAsBilling && (
               <div className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-border p-3">
                 <Input id="sName" label="Name" value={form.shippingName} onChange={(e) => setVal('shippingName', e.target.value)} disabled={readonly} />
-                <Input id="sGstin" label="GSTIN" value={form.shippingGstin} onChange={(e) => setVal('shippingGstin', e.target.value)} disabled={readonly} />
+                <Input id="sGstin" label="GSTIN" value={form.shippingGstin} onChange={(e) => setVal('shippingGstin', e.target.value)} onBlur={() => applyGstin('shipping', form.shippingGstin)} loading={gstinLoading === 'shipping'} disabled={readonly} />
                 <Input id="sL1" label="Address Line 1" value={form.shippingLine1} onChange={(e) => setVal('shippingLine1', e.target.value)} disabled={readonly} />
                 <Input id="sL2" label="Address Line 2" value={form.shippingLine2} onChange={(e) => setVal('shippingLine2', e.target.value)} disabled={readonly} />
                 <Input id="sCity" label="City" value={form.shippingCity} onChange={(e) => setVal('shippingCity', e.target.value)} disabled={readonly} />
