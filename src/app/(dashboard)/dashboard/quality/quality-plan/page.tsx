@@ -67,8 +67,17 @@ function errorMessage(err: unknown, fallback: string) {
   return error?.response?.data?.message || error?.message || fallback
 }
 
-function orderedPlanLines<T extends { sequenceNo?: number; createdAt?: string; id?: string; characteristic?: string }>(lines: T[] | null | undefined) {
+function balloonSortValue(value: string | null | undefined): number {
+  const match = String(value ?? '').match(/-?\d+(\.\d+)?/)
+  return match ? parseFloat(match[0]) : Number.MAX_SAFE_INTEGER
+}
+
+function orderedPlanLines<T extends { balloonNo?: string; sequenceNo?: number; createdAt?: string; id?: string; characteristic?: string }>(lines: T[] | null | undefined) {
   return [...(lines || [])].sort((a, b) => {
+    const balloon = balloonSortValue(a.balloonNo) - balloonSortValue(b.balloonNo)
+    if (balloon) return balloon
+    const balloonText = String(a.balloonNo || '').localeCompare(String(b.balloonNo || ''))
+    if (balloonText) return balloonText
     const sequence = (a.sequenceNo ?? 0) - (b.sequenceNo ?? 0)
     if (sequence) return sequence
     const created = new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
