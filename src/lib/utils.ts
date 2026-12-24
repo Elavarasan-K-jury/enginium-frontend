@@ -62,6 +62,13 @@ export function inDateRange(value: string | null | undefined, from: string, to: 
   return true
 }
 
+export function formatFileSize(bytes: number | null | undefined): string {
+  if (bytes == null) return '-'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 export function normalizeStringList(value: unknown): string[] | null {
   if (typeof value === 'string') {
     const single = value.trim()

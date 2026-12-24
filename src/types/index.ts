@@ -1044,11 +1044,54 @@ export interface PartDetail {
   revision: string | null
   drawingNo: string | null
   drawingRevision: string | null
+  drawingFileUrl?: string | null
+  drawingFileName?: string | null
   make: string[] | null
   manufacturingNo: string[] | null
   unit: string
   createdAt: string
   updatedAt: string
+}
+
+export interface DrawingFolder {
+  id: string
+  name: string
+  parentId: string | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface DrawingFolderNode extends DrawingFolder {
+  children: DrawingFolderNode[]
+}
+
+export interface Drawing {
+  id: string
+  folderId: string | null
+  name: string
+  extension: string
+  fileName: string
+  fileKey: string
+  url: string
+  mimetype: string | null
+  size: number | null
+  drawingNo: string | null
+  revision: string | null
+  folderPath?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface DrawingBrowseResponse {
+  folder: DrawingFolder | null
+  breadcrumbs: { id: string; name: string }[]
+  folders: DrawingFolder[]
+  drawings: Drawing[]
+}
+
+export interface DrawingFolderSummary {
+  folderCount: number
+  drawingCount: number
 }
 
 export interface SubAssemblyMaterial {
@@ -1130,6 +1173,74 @@ export interface BOM {
   updatedAt: string
 }
 
+export interface EcnAttachment {
+  name: string
+  url: string
+  key?: string | null
+  mimetype?: string | null
+  size?: number | null
+}
+
+export interface EcnApproval {
+  id: string
+  ecnId: string
+  actor: string | null
+  action: 'Submitted' | 'Approved' | 'Rejected'
+  comment: string | null
+  attachments: EcnAttachment[] | null
+  createdAt: string
+}
+
+export interface MomAttendee {
+  id: string
+  momId: string
+  userId: string
+  name: string | null
+  role: string | null
+  status: string
+  attestedAt: string | null
+  comment: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MomAttendeeInput {
+  userId: string
+  name?: string | null
+  role?: string | null
+  status?: string
+  comment?: string | null
+}
+
+export interface Mom {
+  id: string
+  ecnId: string
+  momNo: string
+  title: string | null
+  date: string | null
+  location: string | null
+  chairperson: string | null
+  agenda: string | null
+  minutes: string | null
+  attachments: EcnAttachment[] | null
+  attendees?: MomAttendee[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MomInput {
+  momNo: string
+  ecnId: string
+  title?: string | null
+  date?: string | null
+  location?: string | null
+  chairperson?: string | null
+  agenda?: string | null
+  minutes?: string | null
+  attachments?: EcnAttachment[] | null
+  attendees?: MomAttendeeInput[]
+}
+
 export interface EngineeringChangeAction {
   id: string
   ecnId: string
@@ -1143,6 +1254,7 @@ export interface EngineeringChangeAction {
   status: string
   completedAt: string | null
   completedBy: string | null
+  attachments?: EcnAttachment[] | null
   createdAt: string
   updatedAt: string
 }
@@ -1155,6 +1267,7 @@ export interface EngineeringChangeActionInput {
   employeeRole: string | null
   targetDate: string | null
   status: string
+  attachments?: EcnAttachment[] | null
 }
 
 export interface EngineeringChangeNoteInput {
@@ -1166,6 +1279,7 @@ export interface EngineeringChangeNoteInput {
   revision: string | null
   ecnDetails: string | null
   approvalStatus?: string
+  attachments?: EcnAttachment[] | null
   actions: EngineeringChangeActionInput[]
 }
 
@@ -1181,6 +1295,11 @@ export interface EngineeringChangeNote {
   approvalStatus: string | null
   approvedBy: string | null
   approvedAt: string | null
+  submittedAt: string | null
+  submittedBy: string | null
+  rejectionReason: string | null
+  attachments: EcnAttachment[] | null
+  approvals?: EcnApproval[]
   actions: EngineeringChangeAction[]
   createdAt: string
   updatedAt: string
@@ -1210,6 +1329,7 @@ export interface ProcessDetail {
   toolIds: string[] | null
   notes: string | null
   operationImages: string[] | null
+  drawingFiles?: { name: string | null; url: string }[] | null
   setupTime: string | null
   machineTime: string | null
   isFinalInspection?: boolean
@@ -3601,4 +3721,64 @@ export interface SupportStatus {
   available: boolean
   /** WhatsApp fallback line (SUPPORT_WHATSAPP_NUMBER) shown when unavailable. */
   whatsappNumber: string | null
+}
+
+/* Centralized department overview */
+export interface DepartmentOverviewUsersSummary {
+  total: number
+  loggedInToday: number
+  notLoggedInToday: number
+  attendanceRate: number
+}
+
+export interface DepartmentOverviewProductionSummary {
+  routeCards: number
+  totalSteps: number
+  pending: number
+  inProgress: number
+  onHold: number
+  completed: number
+  activeSteps: number
+  completionRate: number
+}
+
+export interface DepartmentOverviewEngineeringSummary {
+  processes: number
+  products: number
+}
+
+export interface DepartmentOverviewTrainingSummary {
+  total: number
+  pending: number
+  inProgress: number
+  completed: number
+  overdue: number
+  completionRate: number
+}
+
+export type DepartmentOverviewStatus = 'on_track' | 'attention' | 'no_data'
+
+export interface DepartmentOverviewRow {
+  id: string
+  name: string
+  slug: string
+  isActive: boolean
+  roles: number
+  users: DepartmentOverviewUsersSummary
+  production: DepartmentOverviewProductionSummary
+  engineering: DepartmentOverviewEngineeringSummary
+  training: DepartmentOverviewTrainingSummary
+  status: DepartmentOverviewStatus
+}
+
+export interface DepartmentOverviewResponse {
+  generatedAt: string
+  scope: 'all' | 'my_department'
+  canViewAll: boolean
+  myDepartmentId: string | null
+  departments: DepartmentOverviewRow[]
+  unassigned: {
+    production: DepartmentOverviewProductionSummary
+    engineering: DepartmentOverviewEngineeringSummary
+  }
 }

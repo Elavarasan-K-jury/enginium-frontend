@@ -16,13 +16,19 @@ import { useAuthStore } from '@/store/authStore'
 import { MultiSearchSelect } from '@/components/ui/MultiSearchSelect'
 import { uploadFile, getDepartmentOptions, getRoleOptions } from '@/lib/api'
 import { toast } from '@/components/ui/Toast'
-import { Eye, Plus, Pencil, Trash2, X, FileText, ChevronDown } from 'lucide-react'
+import { Eye, Plus, Pencil, Trash2, X, FileText, ChevronDown, FolderOpen, Upload } from 'lucide-react'
 import { inDateRange, resolveFileUrl } from '@/lib/utils'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
-import type { ProcessDetail, ProductDetail } from '@/types'
+import type { Drawing, ProcessDetail, ProductDetail } from '@/types'
+import { DrawingPicker } from '@/components/engineering/DrawingPicker'
 
 interface NewImage {
   file: File
+  url: string
+}
+
+interface ProcessDrawing {
+  name: string | null
   url: string
 }
 
@@ -36,6 +42,7 @@ interface ProcessBox {
   isFinalInspection: boolean
   imageUrls: string[]
   newImageFiles: NewImage[]
+  drawingFiles: ProcessDrawing[]
 }
 
 interface FormData {
@@ -56,7 +63,7 @@ const emptyBox = (): ProcessBox => ({
   ncProgram: '', ncProgramRevision: '', fixtureUsed: '', fixtureIds: [], toolList: '', toolIds: [], machine: '', alternateMachines: [], notes: '',
   setupTime: '', machineTime: '',
   isFinalInspection: false,
-  imageUrls: [], newImageFiles: [],
+  imageUrls: [], newImageFiles: [], drawingFiles: [],
 })
 
 const emptyForm = (): FormData => ({
@@ -93,6 +100,7 @@ export default function ProcessDetailPage() {
   const [errors, setErrors] = useState<Errors>({})
   const [uploading, setUploading] = useState(false)
   const [preview, setPreview] = useState<{ url: string | null; title: string } | null>(null)
+  const [pickerBoxKey, setPickerBoxKey] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
 
@@ -205,6 +213,7 @@ export default function ProcessDetailPage() {
       machineTime: item.machineTime || '',
       isFinalInspection: item.isFinalInspection === true,
       imageUrls: item.operationImages || [], newImageFiles: [],
+      drawingFiles: item.drawingFiles || [],
     }
   }
 
@@ -255,6 +264,7 @@ export default function ProcessDetailPage() {
           toolIds: box.toolIds.length > 0 ? box.toolIds : null,
           machine: box.machine || null, alternateMachines: box.alternateMachines.filter(Boolean).length > 0 ? box.alternateMachines.filter(Boolean) : null, notes: box.notes || null,
           operationImages: urls,
+          drawingFiles: box.drawingFiles,
           setupTime: box.setupTime || null, machineTime: box.machineTime || null,
           isFinalInspection: box.isFinalInspection,
         }
@@ -321,6 +331,35 @@ export default function ProcessDetailPage() {
     setForm((prev) => ({
       ...prev,
       boxes: prev.boxes.map((b) => (b.key === key ? { ...b, [field]: value } : b)),
+    }))
+  }
+
+  function addBoxDrawings(boxKey: string, drawings: ProcessDrawing[]) {
+    setForm((prev) => ({
+      ...prev,
+      boxes: prev.boxes.map((b) => {
+        if (b.key !== boxKey) return b
+        const existing = new Set(b.drawingFiles.map((d) => d.url))
+        const additions = drawings.filter((d) => !existing.has(d.url))
+        if (additions.length === 0) return b
+        return { ...b, drawingFiles: [...b.drawingFiles, ...additions] }
+      }),
+    }))
+  }
+
+  async function uploadBoxDrawing(boxKey: string, file: File) {
+    try {
+      const up = await uploadFile(file)
+      addBoxDrawings(boxKey, [{ name: up.originalName, url: up.url }])
+    } catch {
+      toast.error('Failed to upload drawing. Please try again.')
+    }
+  }
+
+  function removeBoxDrawing(boxKey: string, idx: number) {
+    setForm((prev) => ({
+      ...prev,
+      boxes: prev.boxes.map((b) => (b.key === boxKey ? { ...b, drawingFiles: b.drawingFiles.filter((_, i) => i !== idx) } : b)),
     }))
   }
 
@@ -456,6 +495,7 @@ export default function ProcessDetailPage() {
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Machine Time</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Created On</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Images</th>
+                                  <th className="px-3 py-2 text-left font-medium text-text-muted">Drawings</th>
                                   <th className="px-3 py-2 text-right font-medium text-text-muted">Actions</th>
                                 </tr></thead>
                                 <tbody className="divide-y divide-border">
@@ -477,6 +517,13 @@ export default function ProcessDetailPage() {
                                           <button onClick={() => setPreview({ url: item.operationImages![0], title: `${item.operationDetail} - Operation Image` })} className="inline-flex items-center gap-1 text-primary hover:underline">
                                             <FileText className="w-3.5 h-3.5" />{item.operationImages.length}
                                           </button>
+                                        ) : '-'}
+                                      </td>
+                                      <td className="px-3 py-2">
+                                        {item.drawingFiles && item.drawingFiles.length > 0 ? (
+                                          <a href={resolveFileUrl(item.drawingFiles[0].url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline" title={item.drawingFiles[0].name || 'Open drawing'}>
+                                            <FileText className="w-3.5 h-3.5" />{item.drawingFiles.length}
+                                          </a>
                                         ) : '-'}
                                       </td>
                                       <td className="px-3 py-2 text-right">
@@ -635,6 +682,51 @@ export default function ProcessDetailPage() {
                         </>
                       )}
                     </div>
+
+                    <div className="col-span-2 space-y-2">
+                      <label className="block text-sm font-medium text-text-primary">Drawings</label>
+                      {mode !== 'view' && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {can('ENGINEERING_DRAWING_VIEW') && (
+                            <button
+                              type="button"
+                              onClick={() => setPickerBoxKey(box.key)}
+                              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10"
+                              title="Choose from Drawings"
+                            >
+                              <FolderOpen className="w-3.5 h-3.5" />Choose from Drawings
+                            </button>
+                          )}
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Upload drawing">
+                            <Upload className="w-3.5 h-3.5" />Upload
+                            <input
+                              type="file"
+                              className="hidden"
+                              accept=".pdf,.dwg,.dxf,.step,.stp,.igs,.iges,.stl,.png,.jpg,.jpeg,.bmp,.tif,.tiff"
+                              onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadBoxDrawing(box.key, f); e.target.value = '' }}
+                            />
+                          </label>
+                        </div>
+                      )}
+                      {box.drawingFiles.length > 0 ? (
+                        <div className="space-y-1">
+                          {box.drawingFiles.map((d, i) => (
+                            <div key={`${d.url}-${i}`} className="flex items-center gap-2">
+                              <a href={resolveFileUrl(d.url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline truncate max-w-[320px]" title={d.name || 'Drawing'}>
+                                <FileText className="w-3.5 h-3.5 shrink-0" />{d.name || 'Drawing'}
+                              </a>
+                              {mode !== 'view' && (
+                                <button type="button" onClick={() => removeBoxDrawing(box.key, i)} className="text-text-muted hover:text-error shrink-0" title="Remove drawing">
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : mode === 'view' ? (
+                        <p className="text-sm text-text-muted">No drawings attached</p>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -642,6 +734,15 @@ export default function ProcessDetailPage() {
           </div>
         </div>
       </SlidePanel>
+
+      <DrawingPicker
+        open={pickerBoxKey !== null}
+        onClose={() => setPickerBoxKey(null)}
+        onSelect={(drawing: Drawing) => {
+          if (pickerBoxKey) addBoxDrawings(pickerBoxKey, [{ name: drawing.fileName, url: drawing.url }])
+        }}
+        title="Choose Process Drawing"
+      />
 
       <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Process Detail" footer={<div className="flex justify-end gap-3"><Button variant="secondary" onClick={() => setDeleteId(null)}>Cancel</Button><Button variant="danger" onClick={handleDelete}>Delete</Button></div>}>
         <p className="text-xs text-text-muted">Are you sure you want to delete this process detail? This action cannot be undone.</p>

@@ -6,7 +6,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { Search, Loader2, AlertTriangle, PackageSearch, Boxes, Factory, Database, ReceiptText, FileDown } from 'lucide-react'
+import { Search, Loader2, AlertTriangle, PackageSearch, Boxes, Factory, Database, ReceiptText, FileDown, ChevronDown, ChevronRight, Layers, Copy, ChevronUp, Download } from 'lucide-react'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
 import { toast } from '@/components/ui/Toast'
 import { fmtQty, resolveFileUrl } from '@/lib/utils'
@@ -16,36 +16,59 @@ import { useVisiblePolling } from '@/hooks/useVisiblePolling'
 import { ProcessProgressBar } from '@/components/production/ProcessProgressBar'
 import { progressStatusTone } from '@/lib/progress'
 
+const SECTIONS = [
+  { id: 'trace-ident', label: '1. Identification' },
+  { id: 'trace-raw', label: '2. Raw Material' },
+  { id: 'trace-process', label: '3. Process Routing' },
+  { id: 'trace-log', label: '4. Production Log' },
+  { id: 'trace-invoice', label: '5. Sales Invoice' },
+]
+
+function csvCell(value: unknown): string {
+  const s = value == null ? '' : String(value)
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
 function SectionCard({
-  n, title, subtitle, icon: Icon, count, children,
+  n, title, subtitle, icon: Icon, count, id, open, onToggle, children,
 }: {
   n: number
   title: string
   subtitle?: string
   icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>
   count?: number
+  id?: string
+  open: boolean
+  onToggle: () => void
   children: React.ReactNode
 }) {
   return (
-    <Card>
-      <CardHeader className="flex items-center gap-3">
-        <div className="p-2 rounded-lg shrink-0" style={{ backgroundColor: '#daa52020' }}>
-          <Icon className="w-4 h-4" style={{ color: '#daa520' }} />
-        </div>
-        <div className="min-w-0">
-          <h2 className="text-sm font-bold text-text-primary">
-            {n}. {title}
-          </h2>
-          {subtitle && <p className="text-xs text-text-muted mt-0.5">{subtitle}</p>}
-        </div>
-        {count !== undefined && (
-          <span className="ml-auto shrink-0 text-[11px] font-medium px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
-            {count} record{count === 1 ? '' : 's'}
-          </span>
-        )}
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
+    <div id={id} className="scroll-mt-24">
+      <Card>
+        <CardHeader className="flex items-center gap-3">
+          <button type="button" onClick={onToggle} className="flex items-center gap-3 min-w-0 flex-1 text-left">
+            <div className="p-2 rounded-lg shrink-0" style={{ backgroundColor: '#daa52020' }}>
+              <Icon className="w-4 h-4" style={{ color: '#daa520' }} />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-text-primary">
+                {n}. {title}
+              </h2>
+              {subtitle && <p className="text-xs text-text-muted mt-0.5">{subtitle}</p>}
+            </div>
+          </button>
+          {count !== undefined && (
+            <span className="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
+              {count} record{count === 1 ? '' : 's'}
+            </span>
+          )}
+          <button type="button" onClick={onToggle} className="shrink-0 p-1 text-text-muted hover:text-text-primary rounded-md hover:bg-sidebar-hover">
+            {open ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          </button>
+        </CardHeader>
+        {open && <CardContent>{children}</CardContent>}
+      </Card>
+    </div>
   )
 }
 
@@ -59,8 +82,51 @@ export default function TraceabilityPage() {
   const [open, setOpen] = useState(false)
   const [activeIdx, setActiveIdx] = useState(-1)
   const [suggLoading, setSuggLoading] = useState(false)
+  const [activeSection, setActiveSection] = useState<string | null>(null)
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    'trace-ident': true,
+    'trace-raw': true,
+    'trace-process': true,
+    'trace-log': true,
+    'trace-invoice': true,
+  })
+  const [showScrollTop, setShowScrollTop] = useState(false)
   const reqId = useRef(0)
   const suggIdRef = useRef(0)
+
+  const ident = report?.identification
+  const salesInvoices = report?.salesInvoices || []
+
+  const sectionCounts: Record<string, number> = {
+    'trace-ident': 1,
+    'trace-raw': report?.rawMaterials?.length ?? 0,
+    'trace-process': report?.processes?.length ?? 0,
+    'trace-log': report?.productionLog?.length ?? 0,
+    'trace-invoice': salesInvoices.length,
+  }
+
+  function toggleSection(id: string) {
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
+
+  function setAllSections(open: boolean) {
+    setOpenSections({
+      'trace-ident': open,
+      'trace-raw': open,
+      'trace-process': open,
+      'trace-log': open,
+      'trace-invoice': open,
+    })
+  }
+
+  async function copyToClipboard(value: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      toast.success('Copied to clipboard')
+    } catch {
+      toast.error('Failed to copy')
+    }
+  }
 
   useVisiblePolling(async () => {
     const batch = report?.searchedBatch
@@ -372,6 +438,53 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
     }
   }
 
+  function exportCsv() {
+    if (!report || !ident) return
+    const rows: string[] = []
+    const line = (cells: unknown[]) => rows.push(cells.map(csvCell).join(','))
+
+    line(['Batch Traceability Report'])
+    line(['Searched Batch / Lot', report.searchedBatch])
+    line([])
+
+    line(['Finished Good & Production Batch Identification'])
+    line(['FG Product Code', 'Product Name / Description', 'Production Batch / Lot #', 'Total Batch Quantity'])
+    line([ident.productCode, ident.productName, ident.batchNumber, fmtQty(ident.batchQuantity) || ''])
+    line(['Work Order', 'Customer Order', 'Revision', 'WO Date', 'Route Cards'])
+    line([ident.workOrderNumber, ident.customerOrderNumber, ident.revision, ident.workOrderDate, report.counts.routeCards])
+    line([])
+
+    line(['Raw Material & Supplier Inbound Traceability'])
+    line(['Component Part No', 'Component Part Name', 'Supplier Name', 'Supplier Invoice/PO', 'Inward Number', 'Supplier Lot #', 'Qty Consumed', 'UOM'])
+    for (const rm of report.rawMaterials) line([rm.componentPartNo, rm.componentPartName, rm.supplierName, rm.poNumber, rm.inwardNumber, rm.supplierLot, fmtQty(rm.qtyConsumed), rm.unit])
+    line([])
+
+    line(['Process-wise Routing Shop Floor Traceability'])
+    line(['Route Card', 'Seq #', 'Operation', 'Machine', 'Tooling', 'Operator', 'Emp ID', 'Start', 'End', 'Approved', 'Rejected', 'Inspected by'])
+    for (const p of report.processes) line([p.routeCardNo, p.sequenceNo, p.operation, p.machine, p.tooling, p.operator, p.operatorEmpId, p.startTime, p.endTime, fmtQty(p.approvedQty), fmtQty(p.rejectedQty), p.inspectedBy])
+    line([])
+
+    line(['Continuous Master Production & Routing Database'])
+    line(['Production Date', 'Shift', 'WO#', 'Batch', 'Product Code', 'Seq', 'Operation', 'Machine', 'Tool', 'Operator', 'Emp ID', 'Qty Processed', 'Scrap'])
+    for (const l of report.productionLog) line([l.productionDate, l.shift, l.workOrderNumber, l.batchNumber, l.productCode, l.sequenceNo, l.operation, l.machine, l.tooling, l.operator, l.operatorEmpId, fmtQty(l.qtyProcessed), fmtQty(l.scrap)])
+    line([])
+
+    line(['Sales Invoice'])
+    line(['Invoice #', 'Date', 'Customer', 'PO / Ref', 'WO / Batch', 'Part', 'Qty', 'Taxable', 'Total', 'Status'])
+    for (const inv of salesInvoices) line([inv.invoiceNumber, inv.date, inv.customerName, inv.poReference, inv.workOrderBatchNumber, inv.partNumberName, fmtQty(inv.quantity), fmtQty(inv.totalTaxable), fmtQty(inv.totalAmount), inv.status])
+
+    const csv = '\uFEFF' + rows.join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `Traceability-${report.searchedBatch}.csv`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }
+
   useEffect(() => {
     const term = query.trim()
     if (!term) return
@@ -391,10 +504,46 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
     return () => clearTimeout(t)
   }, [query])
 
-  const dropdownVisible = open && (suggLoading || suggestions.length > 0)
+  useEffect(() => {
+    if (!report || !ident) return
+    const ids = SECTIONS.map((s) => s.id)
+    const onScroll = () => {
+      let current: string | null = null
+      for (const id of ids) {
+        const el = document.getElementById(id)
+        if (el && el.getBoundingClientRect().top <= 140) current = id
+      }
+      setActiveSection(current)
+    }
+    window.addEventListener('scroll', onScroll, true)
+    onScroll()
+    return () => window.removeEventListener('scroll', onScroll, true)
+  }, [report, ident])
 
-  const ident = report?.identification
-  const salesInvoices = report?.salesInvoices || []
+  function scrollToSection(id: string) {
+    const el = document.getElementById(id)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setActiveSection(id)
+  }
+
+  useEffect(() => {
+    const onScroll = () => {
+      const main = document.querySelector('main')
+      const top = main ? main.scrollTop : window.scrollY
+      setShowScrollTop(top > 400)
+    }
+    window.addEventListener('scroll', onScroll, true)
+    onScroll()
+    return () => window.removeEventListener('scroll', onScroll, true)
+  }, [])
+
+  function scrollToTop() {
+    const main = document.querySelector('main')
+    if (main) main.scrollTo({ top: 0, behavior: 'smooth' })
+    else window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const dropdownVisible = open && (suggLoading || suggestions.length > 0)
 
   return (
     <div className="space-y-4">
@@ -408,10 +557,16 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
             </p>
           </div>
           {report && (
-            <Button type="button" variant="secondary" onClick={exportPdf}>
-              <FileDown className="w-4 h-4 mr-2" />
-              Export PDF
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="secondary" onClick={exportCsv}>
+                <Download className="w-4 h-4 mr-2" />
+                Export CSV
+              </Button>
+              <Button type="button" variant="secondary" onClick={exportPdf}>
+                <FileDown className="w-4 h-4 mr-2" />
+                Export PDF
+              </Button>
+            </div>
           )}
         </CardHeader>
         <CardContent>
@@ -496,12 +651,15 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
 
       {/* Loading */}
       {loading && (
-        <Card>
-          <CardContent className="py-10 flex flex-col items-center gap-3">
-            <Loader2 className="w-6 h-6 animate-spin" style={{ color: '#daa520' }} />
-            <p className="text-sm text-text-muted">Fetching traceability data…</p>
-          </CardContent>
-        </Card>
+        <div className="space-y-3 animate-pulse">
+          <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
+            <div className="h-4 w-48 rounded bg-surface-muted" />
+            <div className="h-3 w-72 rounded bg-surface-muted" />
+            <div className="h-3 w-56 rounded bg-surface-muted" />
+          </div>
+          <div className="h-44 rounded-xl border border-border bg-surface" />
+          <div className="h-44 rounded-xl border border-border bg-surface" />
+        </div>
       )}
 
       {/* Not found */}
@@ -540,80 +698,148 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
       {/* Results */}
       {!loading && report && ident && (
         <>
+          <div className="sticky top-0 z-20 bg-background/95 backdrop-blur border-b border-border rounded-lg px-1 py-2">
+            <nav className="flex items-center gap-1 overflow-x-auto">
+              {SECTIONS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => scrollToSection(s.id)}
+                  className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    activeSection === s.id
+                      ? 'bg-primary text-white shadow-sm'
+                      : 'text-text-muted hover:bg-sidebar-hover hover:text-text-primary'
+                  }`}
+                >
+                  <span>{s.label}</span>
+                  <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${activeSection === s.id ? 'bg-white/20 text-white' : 'bg-text-muted/10 text-text-muted'}`}>
+                    {sectionCounts[s.id]}
+                  </span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setAllSections(!SECTIONS.every((s) => openSections[s.id]))}
+                className="shrink-0 ml-auto px-2.5 py-1.5 rounded-lg text-xs font-medium text-text-muted hover:bg-sidebar-hover hover:text-text-primary transition-colors"
+              >
+                {SECTIONS.every((s) => openSections[s.id]) ? 'Collapse all' : 'Expand all'}
+              </button>
+            </nav>
+          </div>
+
           {/* 1. Identification */}
           <SectionCard
             n={1}
+            id="trace-ident"
             title="Finished Good & Production Batch Identification"
             icon={PackageSearch}
             subtitle={`Searched: ${report.searchedBatch}`}
             count={1}
+            open={openSections['trace-ident']}
+            onToggle={() => toggleSection('trace-ident')}
           >
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-surface-muted rounded-lg border border-border p-3">
-                <p className="text-[11px] text-text-muted">FG Product Code</p>
-                <p className="text-sm font-bold font-mono text-text-primary mt-1 break-all">{ident.productCode}</p>
+            <div className="space-y-4">
+              <div className="flex items-center gap-2.5 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5">
+                <PackageSearch className="w-4 h-4 text-primary shrink-0" />
+                <span className="text-xs text-text-muted">Searched Batch / Lot:</span>
+                <span className="text-sm font-bold font-mono text-text-primary">{report.searchedBatch}</span>
+                <button type="button" onClick={() => copyToClipboard(report.searchedBatch)} className="ml-auto p-1 text-text-muted hover:text-primary rounded-md hover:bg-sidebar-hover shrink-0" title="Copy batch number">
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <div className="bg-surface-muted rounded-lg border border-border p-3">
-                <p className="text-[11px] text-text-muted">Product Name / Description</p>
-                <p className="text-sm font-semibold text-text-primary mt-1">{ident.productName}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-muted/40 p-3">
+                  <span className="p-1.5 rounded-md bg-primary/10 text-primary shrink-0"><PackageSearch className="w-4 h-4" /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] text-text-muted">FG Product Code</p>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <p className="text-sm font-bold font-mono text-text-primary break-all">{ident.productCode}</p>
+                      <button type="button" onClick={() => copyToClipboard(ident.productCode)} className="p-1 text-text-muted hover:text-primary rounded-md hover:bg-sidebar-hover shrink-0" title="Copy product code">
+                        <Copy className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-muted/40 p-3">
+                  <span className="p-1.5 rounded-md bg-primary/10 text-primary shrink-0"><Boxes className="w-4 h-4" /></span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-text-muted">Product Name / Description</p>
+                    <p className="text-sm font-semibold text-text-primary mt-0.5">{ident.productName}</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-muted/40 p-3">
+                  <span className="p-1.5 rounded-md bg-primary/10 text-primary shrink-0"><Layers className="w-4 h-4" /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] text-text-muted">Production Batch / Lot #</p>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <p className="text-sm font-bold font-mono text-text-primary break-all">{ident.batchNumber}</p>
+                      <button type="button" onClick={() => copyToClipboard(ident.batchNumber)} className="p-1 text-text-muted hover:text-primary rounded-md hover:bg-sidebar-hover shrink-0" title="Copy batch number">
+                        <Copy className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-muted/40 p-3">
+                  <span className="p-1.5 rounded-md bg-primary/10 text-primary shrink-0"><Database className="w-4 h-4" /></span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-text-muted">Total Batch Quantity</p>
+                    <p className="text-sm font-bold text-text-primary mt-0.5">{fmtQty(ident.batchQuantity) || '—'}</p>
+                  </div>
+                </div>
               </div>
-              <div className="bg-surface-muted rounded-lg border border-border p-3">
-                <p className="text-[11px] text-text-muted">Production Batch / Lot #</p>
-                <p className="text-sm font-bold font-mono text-text-primary mt-1">{ident.batchNumber}</p>
+              <div className="flex flex-wrap gap-2">
+                <span className="text-[11px] px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
+                  Work Order: <span className="font-mono text-text-primary">{ident.workOrderNumber}</span>
+                </span>
+                <span className="text-[11px] px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
+                  Customer Order: <span className="font-mono text-text-primary">{ident.customerOrderNumber}</span>
+                </span>
+                <span className="text-[11px] px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
+                  Revision: <span className="font-mono text-text-primary">{ident.revision}</span>
+                </span>
+                <span className="text-[11px] px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
+                  WO Date: <span className="font-mono text-text-primary">{ident.workOrderDate}</span>
+                </span>
+                <span className="text-[11px] px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
+                  Route Cards: <span className="font-mono text-text-primary">{report.counts.routeCards}</span>
+                </span>
               </div>
-              <div className="bg-surface-muted rounded-lg border border-border p-3">
-                <p className="text-[11px] text-text-muted">Total Batch Quantity</p>
-                <p className="text-sm font-bold text-text-primary mt-1">{fmtQty(ident.batchQuantity) || '—'}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2 mt-3">
-              <span className="text-[11px] px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
-                Work Order: <span className="font-mono text-text-primary">{ident.workOrderNumber}</span>
-              </span>
-              <span className="text-[11px] px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
-                Customer Order: <span className="font-mono text-text-primary">{ident.customerOrderNumber}</span>
-              </span>
-              <span className="text-[11px] px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
-                Revision: <span className="font-mono text-text-primary">{ident.revision}</span>
-              </span>
-              <span className="text-[11px] px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
-                WO Date: <span className="font-mono text-text-primary">{ident.workOrderDate}</span>
-              </span>
-              <span className="text-[11px] px-2 py-0.5 rounded border border-border bg-sidebar-hover/50 text-text-muted">
-                Route Cards: <span className="font-mono text-text-primary">{report.counts.routeCards}</span>
-              </span>
             </div>
           </SectionCard>
 
           {/* 2. Raw material & supplier inbound */}
           <SectionCard
             n={2}
+            id="trace-raw"
             title="Raw Material & Supplier Inbound Traceability"
             icon={Boxes}
             count={report.rawMaterials.length}
+            open={openSections['trace-raw']}
+            onToggle={() => toggleSection('trace-raw')}
           >
             {report.rawMaterials.length === 0 ? (
-              <p className="text-xs text-text-muted py-4 text-center">
-                No material requirement records linked to this batch
-              </p>
+              <div className="py-8 flex flex-col items-center gap-2 text-center">
+                <Boxes className="w-6 h-6 text-text-muted/40" />
+                <p className="text-xs text-text-muted">No material requirement records linked to this batch</p>
+              </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-auto max-h-96 rounded-lg border border-border/60">
                 <table className="w-full text-xs min-w-[820px]">
                   <thead>
-                    <tr className="text-left text-text-muted border-b border-border">
-                      <th className="pb-2 pr-3">Component (Material)</th>
-                      <th className="pb-2 pr-3">Supplier Name</th>
-                      <th className="pb-2 pr-3">Supplier Invoice/PO</th>
-                      <th className="pb-2 pr-3">Inward Number</th>
-                      <th className="pb-2 pr-3">Supplier Lot #</th>
-                      <th className="pb-2 pr-3 text-right">Qty Consumed</th>
-                      <th className="pb-2 pr-3">UOM</th>
+                    <tr className="text-left text-text-muted border-b border-border sticky top-0 z-10 bg-surface">
+                      <th className="pb-2 pr-3 px-3 pt-2">Component (Material)</th>
+                      <th className="pb-2 pr-3 pt-2">Supplier Name</th>
+                      <th className="pb-2 pr-3 pt-2">Supplier Invoice/PO</th>
+                      <th className="pb-2 pr-3 pt-2">Inward Number</th>
+                      <th className="pb-2 pr-3 pt-2">Supplier Lot #</th>
+                      <th className="pb-2 pr-3 pt-2 text-right">Qty Consumed</th>
+                      <th className="pb-2 pr-3 pt-2">UOM</th>
                     </tr>
                   </thead>
                   <tbody>
                     {report.rawMaterials.map((rm) => (
-                      <tr key={rm.componentPartNo} className="border-b border-border/50 hover:bg-sidebar-hover/50">
-                        <td className="py-2 pr-3">
+                      <tr key={rm.componentPartNo} className="border-b border-border/50 hover:bg-sidebar-hover/50 even:bg-surface-muted/30">
+                        <td className="py-2 pr-3 px-3">
                           <span className="font-mono font-medium text-text-primary">{rm.componentPartNo}</span>
                           <span className="block text-text-muted">{rm.componentPartName}</span>
                         </td>
@@ -634,56 +860,60 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
           {/* 3. Process-wise routing */}
           <SectionCard
             n={3}
+            id="trace-process"
             title="Process-wise Routing Shop Floor Traceability"
             icon={Factory}
             count={report.processes.length}
+            open={openSections['trace-process']}
+            onToggle={() => toggleSection('trace-process')}
           >
             {report.processes.length === 0 ? (
-              <p className="text-xs text-text-muted py-4 text-center">
-                No route card / process records found for this batch
-              </p>
+              <div className="py-8 flex flex-col items-center gap-2 text-center">
+                <Factory className="w-6 h-6 text-text-muted/40" />
+                <p className="text-xs text-text-muted">No route card / process records found for this batch</p>
+              </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs min-w-[1050px]">
+              <div className="overflow-auto max-h-96 rounded-lg border border-border/60">
+                <table className="w-full text-xs min-w-[1150px]">
                   <thead>
-                    <tr className="text-left text-text-muted border-b border-border">
-                      <th className="pb-2 pr-3">Route Card</th>
-                      <th className="pb-2 pr-3">Seq #</th>
-                      <th className="pb-2 pr-3">Operation</th>
-                      <th className="pb-2 pr-3">Progress</th>
-                      <th className="pb-2 pr-3">Machine</th>
-                      <th className="pb-2 pr-3">Tooling</th>
-                      <th className="pb-2 pr-3">Operator</th>
-                      <th className="pb-2 pr-3">Emp ID</th>
-                      <th className="pb-2 pr-3">Start</th>
-                      <th className="pb-2 pr-3">End</th>
-                      <th className="pb-2 pr-3 text-right">Approved</th>
-                      <th className="pb-2 pr-3 text-right">Rejected</th>
-                      <th className="pb-2 pr-3">Inspected by</th>
+                    <tr className="text-left text-text-muted border-b border-border sticky top-0 z-10 bg-surface">
+                      <th className="pb-2 pr-3 pt-2 pl-3 whitespace-nowrap sticky left-0 z-20 bg-surface">Seq #</th>
+                      <th className="pb-2 pr-3 pt-2 whitespace-nowrap">Route Card</th>
+                      <th className="pb-2 pr-3 pt-2">Operation</th>
+                      <th className="pb-2 pr-3 pt-2 whitespace-nowrap">Progress</th>
+                      <th className="pb-2 pr-3 pt-2">Machine</th>
+                      <th className="pb-2 pr-3 pt-2">Tooling</th>
+                      <th className="pb-2 pr-3 pt-2">Operator</th>
+                      <th className="pb-2 pr-3 pt-2 whitespace-nowrap">Emp ID</th>
+                      <th className="pb-2 pr-3 pt-2 whitespace-nowrap">Start</th>
+                      <th className="pb-2 pr-3 pt-2 whitespace-nowrap">End</th>
+                      <th className="pb-2 pr-3 pt-2 text-right whitespace-nowrap">Approved</th>
+                      <th className="pb-2 pr-3 pt-2 text-right whitespace-nowrap">Rejected</th>
+                      <th className="pb-2 pr-3 pt-2 whitespace-nowrap">Inspected by</th>
                     </tr>
                   </thead>
                   <tbody>
                     {report.processes.map((p, i) => (
-                      <tr key={`${p.routeCardNo}-${p.sequenceNo}-${i}`} className="border-b border-border/50 hover:bg-sidebar-hover/50">
-                        <td className="py-2 pr-3 font-mono text-text-muted">{p.routeCardNo}</td>
-                        <td className="py-2 pr-3 text-text-primary">{p.sequenceNo}</td>
+                      <tr key={`${p.routeCardNo}-${p.sequenceNo}-${i}`} className={`border-b border-border/50 ${Number(p.rejectedQty) > 0 ? 'bg-error/5 hover:bg-error/10' : 'hover:bg-sidebar-hover/50 even:bg-surface-muted/30'}`}>
+                        <td className="py-2 pr-3 pl-3 text-text-primary whitespace-nowrap sticky left-0 z-10 bg-surface">{p.sequenceNo}</td>
+                        <td className="py-2 pr-3 font-mono text-text-muted whitespace-nowrap">{p.routeCardNo}</td>
                         <td className="py-2 pr-3 text-text-primary">{p.operation}</td>
-                        <td className="py-2 pr-3 min-w-[150px]">
+                        <td className="py-2 pr-3 min-w-[190px]">
                           <ProcessProgressBar percent={p.progressPercent ?? null} produced={p.producedQty ?? 0} target={p.targetQty ?? null} />
-                          <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-[10px]">
-                            <span className={`inline-flex px-1.5 py-0.5 rounded font-medium ${progressStatusTone(p.status)}`}>{p.status || 'Pending'}</span>
-                            <span className={`inline-flex px-1.5 py-0.5 rounded font-medium ${progressStatusTone(p.qaStatus)}`}>QA: {p.qaStatus || 'Pending'}</span>
-                            <span className={`inline-flex px-1.5 py-0.5 rounded font-medium ${progressStatusTone(p.inspectionStatus || p.inspectionResult)}`}>Insp: {p.inspectionStatus || p.inspectionResult || 'Pending'}</span>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
+                            <span className={`inline-flex whitespace-nowrap px-1.5 py-0.5 rounded font-medium ${progressStatusTone(p.status)}`}>{p.status || 'Pending'}</span>
+                            <span className={`inline-flex whitespace-nowrap px-1.5 py-0.5 rounded font-medium ${progressStatusTone(p.qaStatus)}`}>QA: {p.qaStatus || 'Pending'}</span>
+                            <span className={`inline-flex whitespace-nowrap px-1.5 py-0.5 rounded font-medium ${progressStatusTone(p.inspectionStatus || p.inspectionResult)}`}>Insp: {p.inspectionStatus || p.inspectionResult || 'Pending'}</span>
                           </div>
                         </td>
                         <td className="py-2 pr-3 text-text-primary">{p.machine}</td>
                         <td className="py-2 pr-3 text-text-muted">{p.tooling}</td>
                         <td className="py-2 pr-3 text-text-primary">{p.operator}</td>
-                        <td className="py-2 pr-3 font-mono text-text-primary">{p.operatorEmpId}</td>
-                        <td className="py-2 pr-3 font-mono text-text-muted">{p.startTime}</td>
-                        <td className="py-2 pr-3 font-mono text-text-muted">{p.endTime}</td>
-                        <td className="py-2 pr-3 text-right font-medium text-text-primary">{fmtQty(p.approvedQty)}</td>
-                        <td className="py-2 pr-3 text-right text-error">{fmtQty(p.rejectedQty)}</td>
+                        <td className="py-2 pr-3 font-mono text-text-primary whitespace-nowrap">{p.operatorEmpId}</td>
+                        <td className="py-2 pr-3 font-mono text-text-muted whitespace-nowrap">{p.startTime}</td>
+                        <td className="py-2 pr-3 font-mono text-text-muted whitespace-nowrap">{p.endTime}</td>
+                        <td className="py-2 pr-3 text-right font-medium text-text-primary whitespace-nowrap">{fmtQty(p.approvedQty)}</td>
+                        <td className="py-2 pr-3 text-right text-error whitespace-nowrap">{fmtQty(p.rejectedQty)}</td>
                         <td className="py-2 pr-3 text-text-primary">{p.inspectedBy}</td>
                       </tr>
                     ))}
@@ -696,38 +926,42 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
           {/* 4. Master production log */}
           <SectionCard
             n={4}
+            id="trace-log"
             title="Continuous Master Production & Routing Database"
             icon={Database}
             count={report.productionLog.length}
+            open={openSections['trace-log']}
+            onToggle={() => toggleSection('trace-log')}
           >
             {report.productionLog.length === 0 ? (
-              <p className="text-xs text-text-muted py-4 text-center">
-                No log entry records found for this batch
-              </p>
+              <div className="py-8 flex flex-col items-center gap-2 text-center">
+                <Database className="w-6 h-6 text-text-muted/40" />
+                <p className="text-xs text-text-muted">No log entry records found for this batch</p>
+              </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-auto max-h-96 rounded-lg border border-border/60">
                 <table className="w-full text-xs min-w-[1250px]">
                   <thead>
-                    <tr className="text-left text-text-muted border-b border-border">
-                      <th className="pb-2 pr-3">Production Date</th>
-                      <th className="pb-2 pr-3">Shift</th>
-                      <th className="pb-2 pr-3">WO#</th>
-                      <th className="pb-2 pr-3">Batch</th>
-                      <th className="pb-2 pr-3">Product Code</th>
-                      <th className="pb-2 pr-3">Seq</th>
-                      <th className="pb-2 pr-3">Operation</th>
-                      <th className="pb-2 pr-3">Machine</th>
-                      <th className="pb-2 pr-3">Tool</th>
-                      <th className="pb-2 pr-3">Operator</th>
-                      <th className="pb-2 pr-3">Emp ID</th>
-                      <th className="pb-2 pr-3 text-right">Qty Processed</th>
-                      <th className="pb-2 pr-3 text-right">Scrap</th>
+                    <tr className="text-left text-text-muted border-b border-border sticky top-0 z-10 bg-surface">
+                      <th className="pb-2 pr-3 pt-2 sticky left-0 z-20 bg-surface">Production Date</th>
+                      <th className="pb-2 pr-3 pt-2">Shift</th>
+                      <th className="pb-2 pr-3 pt-2">WO#</th>
+                      <th className="pb-2 pr-3 pt-2">Batch</th>
+                      <th className="pb-2 pr-3 pt-2">Product Code</th>
+                      <th className="pb-2 pr-3 pt-2">Seq</th>
+                      <th className="pb-2 pr-3 pt-2">Operation</th>
+                      <th className="pb-2 pr-3 pt-2">Machine</th>
+                      <th className="pb-2 pr-3 pt-2">Tool</th>
+                      <th className="pb-2 pr-3 pt-2">Operator</th>
+                      <th className="pb-2 pr-3 pt-2">Emp ID</th>
+                      <th className="pb-2 pr-3 pt-2 text-right">Qty Processed</th>
+                      <th className="pb-2 pr-3 pt-2 text-right">Scrap</th>
                     </tr>
                   </thead>
                   <tbody>
                     {report.productionLog.map((l, i) => (
-                      <tr key={`${l.workOrderNumber}-${l.productionDate}-${i}`} className="border-b border-border/50 hover:bg-sidebar-hover/50">
-                        <td className="py-2 pr-3 font-mono text-text-primary">{l.productionDate}</td>
+                      <tr key={`${l.workOrderNumber}-${l.productionDate}-${i}`} className={`border-b border-border/50 ${Number(l.scrap) > 0 ? 'bg-error/5 hover:bg-error/10' : 'hover:bg-sidebar-hover/50 even:bg-surface-muted/30'}`}>
+                        <td className="py-2 pr-3 font-mono text-text-primary sticky left-0 z-10 bg-surface">{l.productionDate}</td>
                         <td className="py-2 pr-3 text-text-muted">{l.shift}</td>
                         <td className="py-2 pr-3 font-mono text-text-primary">{l.workOrderNumber}</td>
                         <td className="py-2 pr-3 font-mono text-text-primary">{l.batchNumber}</td>
@@ -751,14 +985,18 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
           {/* 5. Sales invoices */}
           <SectionCard
             n={5}
+            id="trace-invoice"
             title="Sales Invoice"
             icon={ReceiptText}
             count={salesInvoices.length}
+            open={openSections['trace-invoice']}
+            onToggle={() => toggleSection('trace-invoice')}
           >
             {salesInvoices.length === 0 ? (
-              <p className="text-xs text-text-muted py-4 text-center">
-                No sales invoice records linked to this batch
-              </p>
+              <div className="py-8 flex flex-col items-center gap-2 text-center">
+                <ReceiptText className="w-6 h-6 text-text-muted/40" />
+                <p className="text-xs text-text-muted">No sales invoice records linked to this batch</p>
+              </div>
             ) : (
               <div className="space-y-4">
                 {salesInvoices.map((inv) => {
@@ -768,11 +1006,15 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
                   const tax = headerTax || lineTax
                   return (
                     <div key={inv.id} className="rounded-lg border border-border overflow-hidden">
-                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-3 bg-surface-muted">
-                        <div>
-                          <p className="text-[11px] text-text-muted">Invoice #</p>
-                          <p className="text-sm font-bold font-mono text-text-primary mt-0.5">{inv.invoiceNumber}</p>
+                      <div className="flex items-center justify-between gap-3 px-3 py-2 bg-surface-muted border-b border-border">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <ReceiptText className="w-4 h-4 text-text-muted shrink-0" />
+                          <span className="text-xs text-text-muted">Invoice #</span>
+                          <span className="text-sm font-bold font-mono text-text-primary truncate">{inv.invoiceNumber}</span>
                         </div>
+                        <span className="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded border border-border bg-surface text-text-primary capitalize">{inv.status}</span>
+                      </div>
+                      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 p-3">
                         <div>
                           <p className="text-[11px] text-text-muted">Invoice Date</p>
                           <p className="text-sm font-semibold text-text-primary mt-0.5">{inv.date || '—'}</p>
@@ -780,10 +1022,6 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
                         <div>
                           <p className="text-[11px] text-text-muted">Customer</p>
                           <p className="text-sm font-semibold text-text-primary mt-0.5">{inv.customerName}</p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] text-text-muted">Status</p>
-                          <p className="text-sm font-semibold text-text-primary mt-0.5 capitalize">{inv.status}</p>
                         </div>
                         <div>
                           <p className="text-[11px] text-text-muted">PO / Reference</p>
@@ -802,7 +1040,7 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
                           <p className="text-sm font-bold text-text-primary mt-0.5">{fmtQty(inv.quantity) || '—'}</p>
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-3 py-2 border-t border-border text-xs">
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-3 py-2 border-t border-border text-xs bg-surface-muted/40">
                         <span className="text-text-muted">Taxable: <span className="font-semibold text-text-primary">{fmtQty(inv.totalTaxable) || '—'}</span></span>
                         <span className="text-text-muted">Discount: <span className="font-semibold text-text-primary">{fmtQty(inv.totalDiscount) || '—'}</span></span>
                         <span className="text-text-muted">Tax: <span className="font-semibold text-text-primary">{fmtQty(tax) || '—'}</span></span>
@@ -826,7 +1064,7 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
                             </thead>
                             <tbody>
                               {inv.lines.map((l) => (
-                                <tr key={`${inv.id}-${l.sequenceNo}`} className="border-b border-border/50 hover:bg-sidebar-hover/50">
+                                <tr key={`${inv.id}-${l.sequenceNo}`} className="border-b border-border/50 hover:bg-sidebar-hover/50 even:bg-surface-muted/30">
                                   <td className="px-3 py-2 text-text-primary">{l.sequenceNo}</td>
                                   <td className="px-3 py-2 text-text-primary">{l.description}</td>
                                   <td className="px-3 py-2 font-mono text-text-muted">{l.hsnSac || '—'}</td>
@@ -855,6 +1093,17 @@ ${docNoFooterHtml('quality.traceability')}</body></html>`
             Report generated at {new Date(report.generatedAt).toLocaleString()} — read-only view
           </p>
         </>
+      )}
+
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={scrollToTop}
+          className="fixed bottom-6 right-6 z-50 p-2.5 rounded-full bg-primary text-white shadow-lg hover:opacity-90 transition-opacity"
+          title="Scroll to top"
+        >
+          <ChevronUp className="w-4 h-4" />
+        </button>
       )}
     </div>
   )

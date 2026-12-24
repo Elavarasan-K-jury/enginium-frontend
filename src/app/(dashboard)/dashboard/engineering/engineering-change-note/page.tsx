@@ -13,11 +13,12 @@ import { useAuthStore } from '@/store/authStore'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { Pagination } from '@/components/ui/Pagination'
 import { getUserOptions } from '@/lib/api'
+import { AttachmentList } from '@/components/ui/AttachmentList'
 import { Eye, Plus, Pencil, Trash2, X, ChevronDown, ChevronRight } from 'lucide-react'
 import { toast } from '@/components/ui/Toast'
 import { inDateRange } from '@/lib/utils'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
-import type { EngineeringChangeNote, EngineeringChangeAction, EngineeringChangeNoteInput, User } from '@/types'
+import type { EngineeringChangeNote, EngineeringChangeNoteInput, EcnAttachment, User } from '@/types'
 
 interface ActionBox {
   key: string
@@ -28,6 +29,7 @@ interface ActionBox {
   employeeRole: string
   targetDate: string
   status: string
+  attachments: EcnAttachment[]
 }
 
 interface FormData {
@@ -38,21 +40,31 @@ interface FormData {
   name: string
   revision: string
   ecnDetails: string
+  approvalStatus: string
+  attachments: EcnAttachment[]
   actions: ActionBox[]
 }
 type Errors = Partial<Record<'ecnNo' | 'productId', string>>
 
 const emptyForm: FormData = {
   ecnNo: '', date: new Date().toISOString().slice(0, 10), productId: '', productNo: '',
-  name: '', revision: '', ecnDetails: '', actions: [],
+  name: '', revision: '', ecnDetails: '', approvalStatus: 'Draft', attachments: [], actions: [],
 }
 
 let boxKey = 0
 
+const approvalTone: Record<string, string> = {
+  Draft: 'bg-text-muted/10 text-text-muted',
+  Submitted: 'bg-warning/10 text-warning',
+  Approved: 'bg-success/10 text-success',
+  Rejected: 'bg-error/10 text-error',
+  Pending: 'bg-warning/10 text-warning',
+}
+
 export default function EngineeringChangeNotePage() {
   const can = useAuthStore((s) => s.can)
   const { getName } = useFeatureNames()
-  const { products, ecns, addECN, updateECN, deleteECN, fetchProducts, fetchEcns } = useEngineeringStore()
+  const { products, ecns, addECN, updateECN, deleteECN, submitECN, fetchProducts, fetchEcns } = useEngineeringStore()
   useEffect(() => { fetchProducts(); fetchEcns() }, [])
   const [users, setUsers] = useState<User[]>([])
   useEffect(() => {
@@ -70,6 +82,7 @@ export default function EngineeringChangeNotePage() {
   const [errors, setErrors] = useState<Errors>({})
   const [boxErrors, setBoxErrors] = useState<Record<number, { action?: string; employeeId?: string }>>({})
   const [saving, setSaving] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -143,30 +156,49 @@ export default function EngineeringChangeNotePage() {
     }
   }
 
+  function buildPayload(): EngineeringChangeNoteInput {
+    return {
+      ecnNo: form.ecnNo, date: form.date || null,
+      productId: form.productId, productNo: form.productNo,
+      name: form.name || null, revision: form.revision || null,
+      ecnDetails: form.ecnDetails || null,
+      attachments: form.attachments,
+      actions: form.actions.map((a) => ({ action: a.action, employeeId: a.employeeId, targetDate: a.targetDate || null, status: a.status || 'Pending', attachments: a.attachments, ...resolveNames(a) })),
+    }
+  }
+
   async function handleSave() {
     const e = validate()
     setErrors(e)
     if (Object.keys(e).length > 0 || !validateBoxes()) return
     setSaving(true)
     try {
-      const payload: EngineeringChangeNoteInput = {
-        ecnNo: form.ecnNo, date: form.date || null,
-        productId: form.productId, productNo: form.productNo,
-        name: form.name || null, revision: form.revision || null,
-        ecnDetails: form.ecnDetails || null,
-        actions: form.actions.map((a) => ({ action: a.action, employeeId: a.employeeId, targetDate: a.targetDate || null, status: a.status || 'Pending', ...resolveNames(a) })),
-      }
-      if (editId) {
-        await updateECN(editId, payload)
-      } else {
-        await addECN(payload)
-      }
+      if (editId) await updateECN(editId, buildPayload())
+      else await addECN(buildPayload())
       toast.success(editId ? 'ECN updated' : 'ECN created')
       setShowForm(false)
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || 'Failed to save ECN')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleSubmitForApproval() {
+    const e = validate()
+    setErrors(e)
+    if (Object.keys(e).length > 0 || !validateBoxes()) return
+    if (!editId) return
+    setSubmitting(true)
+    try {
+      await updateECN(editId, buildPayload())
+      await submitECN(editId)
+      toast.success('ECN submitted for approval')
+      setShowForm(false)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Failed to submit ECN')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -185,11 +217,13 @@ export default function EngineeringChangeNotePage() {
       productId: item.productId, productNo: item.productNo || '',
       name: item.name || '', revision: item.revision || '',
       ecnDetails: item.ecnDetails || '',
+      approvalStatus: item.approvalStatus || 'Draft',
+      attachments: item.attachments || [],
       actions: (item.actions || []).map((a) => ({
         key: a.id, action: a.action, employeeId: a.employeeId,
         employeeName: a.employeeName || '', employeeDepartment: a.employeeDepartment || '',
         employeeRole: a.employeeRole || '', targetDate: a.targetDate || '',
-        status: a.status || 'Pending',
+        status: a.status || 'Pending', attachments: a.attachments || [],
       })),
     })
     setErrors({})
@@ -234,7 +268,7 @@ export default function EngineeringChangeNotePage() {
   function addActionBox() {
     setForm((prev) => ({
       ...prev,
-      actions: [...prev.actions, { key: `box-${++boxKey}`, action: '', employeeId: '', employeeName: '', employeeDepartment: '', employeeRole: '', targetDate: '', status: 'Pending' }],
+      actions: [...prev.actions, { key: `box-${++boxKey}`, action: '', employeeId: '', employeeName: '', employeeDepartment: '', employeeRole: '', targetDate: '', status: 'Pending', attachments: [] }],
     }))
   }
 
@@ -261,13 +295,13 @@ export default function EngineeringChangeNotePage() {
     })
   }
 
-  function renderActionsList(actions: EngineeringChangeAction[]) {
+  function renderActionsList(actions: ActionBox[]) {
     return (
       <div className="space-y-2">
         {actions.length === 0 ? (
           <p className="text-xs text-text-muted">No actions assigned.</p>
         ) : actions.map((a, i) => (
-          <div key={a.id} className="rounded-lg border border-border p-3">
+          <div key={a.key} className="rounded-lg border border-border p-3">
             <div className="flex items-center justify-between mb-1">
               <p className="text-xs font-medium text-text-muted">Action {i + 1}</p>
               {a.targetDate && (
@@ -352,7 +386,12 @@ export default function EngineeringChangeNotePage() {
                         <td className="px-3 py-2 text-text-muted">{item.name || '-'}</td>
                         <td className="px-3 py-2 text-text-muted">{item.revision || '-'}</td>
                         <td className="px-3 py-2 text-text-muted max-w-[200px] truncate" title={item.ecnDetails || ''}>{item.ecnDetails || '-'}</td>
-                        <td className="px-3 py-2 text-text-muted">{(item.actions || []).length} action{(item.actions || []).length !== 1 && 's'}{item.approvalStatus === 'Approved' ? ' · Approved' : ''}</td>
+                        <td className="px-3 py-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-text-muted">{(item.actions || []).length} action{(item.actions || []).length !== 1 && 's'}</span>
+                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${approvalTone[item.approvalStatus || 'Draft']}`}>{item.approvalStatus || 'Draft'}</span>
+                          </div>
+                        </td>
                         <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end gap-1">
                             <button onClick={() => openView(item)} className="p-1.5 text-text-muted hover:text-primary rounded-lg hover:bg-sidebar-hover"><Eye className="w-3.5 h-3.5" /></button>
@@ -411,6 +450,9 @@ export default function EngineeringChangeNotePage() {
         footer={
           <div className="flex justify-end gap-3">
             <Button variant="secondary" onClick={() => setShowForm(false)}>Cancel</Button>
+            {mode === 'edit' && (form.approvalStatus === 'Draft' || form.approvalStatus === 'Rejected') && can('ENGINEERING_ECN_EDIT') && (
+              <Button onClick={handleSubmitForApproval} loading={submitting}>Submit for Approval</Button>
+            )}
             {mode !== 'view' && <Button onClick={handleSave} loading={saving}>{editId ? 'Update' : 'Create'}</Button>}
           </div>
         }
@@ -436,6 +478,9 @@ export default function EngineeringChangeNotePage() {
             />
           </div>
           <div className="col-span-2">
+            <AttachmentList attachments={form.attachments} onChange={mode === 'view' ? undefined : (v) => setVal('attachments', v)} label="Documents" />
+          </div>
+          <div className="col-span-2">
             <div className="flex items-center justify-between mb-2">
               <label className="block text-sm font-medium text-text-primary">Actions</label>
               {mode !== 'view' && (
@@ -443,7 +488,7 @@ export default function EngineeringChangeNotePage() {
               )}
             </div>
             {mode === 'view' ? (
-              renderActionsList(form.actions as unknown as EngineeringChangeAction[])
+              renderActionsList(form.actions)
             ) : (
               <div className="space-y-3">
                 {form.actions.length === 0 && (
@@ -465,6 +510,7 @@ export default function EngineeringChangeNotePage() {
                       <SearchableSelect id={`actionEmployee-${a.key}`} label="Assigned To *" entity="employee" options={employeeOpts} placeholder="Search employee by name..." value={a.employeeId} onChange={(v) => assignActionEmployee(a.key, v)} error={boxErrors[i]?.employeeId} />
                       <Input id={`actionTargetDate-${a.key}`} label="Target Date" type="date" value={a.targetDate} onChange={(e) => updateActionBox(a.key, { targetDate: e.target.value })} />
                     </div>
+                    <AttachmentList attachments={a.attachments} onChange={(v) => updateActionBox(a.key, { attachments: v })} label="Action documents" />
                     {boxErrors[i]?.action && <p className="text-sm text-error">{boxErrors[i].action}</p>}
                   </div>
                 ))}

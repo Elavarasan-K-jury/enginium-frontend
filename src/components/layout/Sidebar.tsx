@@ -11,7 +11,7 @@ import {
   Search, FileText, Box,
   Eye, FileSpreadsheet, Cog, Cpu, Wrench, CheckCircle2,
   PackageSearch, Undo2, MessageSquare, Activity, GraduationCap, Tag, Mail, KeyRound, Database,
-  ClipboardCheck, CreditCard, Factory, FolderOpen, Warehouse, BellRing, Clock3, ArrowRightLeft,
+  ClipboardCheck, CreditCard, Factory, FolderOpen, Warehouse, BellRing, Clock3, ArrowRightLeft, BarChart3,
 } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useLicenseStore } from '@/store/licenseStore'
@@ -87,7 +87,9 @@ const engineeringItems = [
   { href: '/dashboard/engineering/bom', label: 'BOM', icon: Layers, modulePrefix: 'ENGINEERING_BOM', featureKey: 'bom' },
   { href: '/dashboard/engineering/engineering-change-note', label: 'Engineering Change Note', icon: FileText, modulePrefix: 'ENGINEERING_ECN', featureKey: 'ecn' },
   { href: '/dashboard/engineering/engineering-change-note-review', label: 'Engineering Change Note Review', icon: CheckCircle2, modulePrefix: 'ENGINEERING_ECN', featureKey: 'ecn_review' },
+  { href: '/dashboard/engineering/mom', label: 'Minutes of Meeting', icon: ClipboardCheck, modulePrefix: 'ENGINEERING_MOM', featureKey: 'mom' },
   { href: '/dashboard/engineering/process-machine-mapping', label: 'Process & Machine Mapping', icon: Settings, modulePrefix: 'ENGINEERING_PROCESS_MACHINE_MAPPING', featureKey: 'process_machine_mapping' },
+  { href: '/dashboard/engineering/drawings', label: 'Drawings', icon: FolderOpen, modulePrefix: 'ENGINEERING_DRAWING', featureKey: 'drawings' },
 ]
 
 const materialItems = [
@@ -189,6 +191,7 @@ export function Sidebar() {
   const sa = isSuperAdmin()
   const perms = user?.permissions ?? []
   const allPerms = perms.includes('ALL_ACCESS') || perms.includes('SYSTEM_ADMIN')
+  const canViewCentralized = sa || allPerms || perms.includes('CENTRALIZED_VIEW_VIEW') || perms.includes('CENTRALIZED_VIEW_VIEW_ALL')
   // Precise menu gating: prefix match with per-item exact/any/exclude rules so
   // overlapping slugs (SALES_CUSTOMER vs SALES_CUSTOMER_ORDER, QUALITY_FINAL
   // vs QUALITY_FINAL_INSPECTION) never grant a menu the user did not get.
@@ -316,6 +319,16 @@ export function Sidebar() {
           <LayoutDashboard className="w-4 h-4" />
           Dashboard
         </Link>
+
+        {canViewCentralized && (
+          <Link
+            href="/dashboard/department-overview"
+            className={sectionCls(pathname === '/dashboard/department-overview' || pathname.startsWith('/dashboard/department-overview/'))}
+          >
+            <BarChart3 className="w-4 h-4" />
+            {getName('department_overview')}
+          </Link>
+        )}
 
         {visibleBilling && (
           <Link

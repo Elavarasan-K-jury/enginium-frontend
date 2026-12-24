@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ProductDetail, PartDetail, BOM, SubAssembly, SubAssemblyInput, EngineeringChangeNote, EngineeringChangeNoteInput, ProcessDetail, ProcessMachineMapping, Project, ProjectInput } from '@/types'
+import type { ProductDetail, PartDetail, BOM, SubAssembly, SubAssemblyInput, EngineeringChangeNote, EngineeringChangeNoteInput, EcnAttachment, Mom, MomInput, ProcessDetail, ProcessMachineMapping, Project, ProjectInput } from '@/types'
 import * as api from '@/lib/api'
 import { normalizeStringList } from '@/lib/utils'
 
@@ -9,6 +9,7 @@ interface EngineeringStore {
   boms: BOM[]
   subAssemblies: SubAssembly[]
   ecns: EngineeringChangeNote[]
+  moms: Mom[]
   processDetails: ProcessDetail[]
   processMachineMappings: ProcessMachineMapping[]
   projects: Project[]
@@ -16,10 +17,12 @@ interface EngineeringStore {
 
   fetchProducts: (params?: Record<string, string>) => Promise<void>
   fetchParts: (params?: Record<string, string>) => Promise<void>
+  fetchAllParts: (params?: Record<string, string>) => Promise<void>
   fetchBoms: (params?: Record<string, string>) => Promise<void>
   fetchAllBoms: (params?: Record<string, string>) => Promise<void>
   fetchSubAssemblies: (params?: Record<string, string>) => Promise<void>
   fetchEcns: (params?: Record<string, string>) => Promise<void>
+  fetchMoms: (params?: Record<string, string>) => Promise<void>
   fetchProcessDetails: (params?: Record<string, string>) => Promise<void>
   fetchProcessMachineMappings: (params?: Record<string, string>) => Promise<void>
   fetchProjects: (params?: Record<string, string>) => Promise<void>
@@ -46,8 +49,15 @@ interface EngineeringStore {
   addECN: (data: EngineeringChangeNoteInput) => Promise<EngineeringChangeNote>
   updateECN: (id: string, data: Partial<EngineeringChangeNoteInput>) => Promise<void>
   deleteECN: (id: string) => Promise<void>
-  approveECN: (id: string) => Promise<void>
+  submitECN: (id: string) => Promise<void>
+  approveECN: (id: string, payload?: { comment?: string | null; attachments?: EcnAttachment[] | null }) => Promise<void>
+  rejectECN: (id: string, payload: { reason: string; comment?: string | null; attachments?: EcnAttachment[] | null }) => Promise<void>
   updateECNActionStatus: (ecnId: string, actionId: string, status: string) => Promise<void>
+
+  addMom: (data: MomInput) => Promise<Mom>
+  updateMom: (id: string, data: Partial<MomInput>) => Promise<void>
+  deleteMom: (id: string) => Promise<void>
+  attestMom: (id: string, payload?: { comment?: string | null; attendeeId?: string | null }) => Promise<void>
 
   addProcessDetail: (data: Omit<ProcessDetail, 'id' | 'createdAt' | 'updatedAt'>) => Promise<ProcessDetail>
   updateProcessDetail: (id: string, data: Partial<ProcessDetail>) => Promise<void>
@@ -76,6 +86,7 @@ export const useEngineeringStore = create<EngineeringStore>((set) => ({
   boms: [],
   subAssemblies: [],
   ecns: [],
+  moms: [],
   processDetails: [],
   processMachineMappings: [],
   projects: [],
@@ -87,6 +98,22 @@ export const useEngineeringStore = create<EngineeringStore>((set) => ({
   fetchParts: async (params) => {
     const parts = (await api.withPickerFallback(api.getParts({ limit: '200', ...params }), api.getPartOptions)) as PartDetail[]
     set({ parts: parts.map(normalizePart) })
+  },
+  fetchAllParts: async (params) => {
+    const pageSize = 200
+    let all: PartDetail[] = []
+    try {
+      for (let page = 1; ; page += 1) {
+        const res = await api.getParts({ ...params, page: String(page), limit: String(pageSize) })
+        const rows = res.data || []
+        all.push(...rows)
+        if (rows.length < pageSize) break
+      }
+    } catch (err) {
+      if ((err as { response?: { status?: number } })?.response?.status !== 403) throw err
+      all = (await api.getPartOptions()) as PartDetail[]
+    }
+    set({ parts: all.map(normalizePart) })
   },
   fetchBoms: async (params) => {
     set({ boms: await api.withPickerFallback(api.getBoms({ limit: '200', ...params }), api.getBOMOptions as () => Promise<BOM[]>) })
@@ -109,6 +136,10 @@ export const useEngineeringStore = create<EngineeringStore>((set) => ({
   fetchEcns: async (params) => {
     const res = await api.getEcns({ limit: '200', ...params })
     set({ ecns: res.data as EngineeringChangeNote[] })
+  },
+  fetchMoms: async (params) => {
+    const res = await api.getMoms({ limit: '200', ...params })
+    set({ moms: res.data as Mom[] })
   },
   fetchProcessDetails: async (params) => {
     set({ processDetails: await api.withPickerFallback(api.getProcessDetails({ limit: '200', ...params }), api.getProcessDetailOptions as () => Promise<ProcessDetail[]>) })
@@ -233,13 +264,39 @@ export const useEngineeringStore = create<EngineeringStore>((set) => ({
     await api.deleteEcn(id)
     set((s) => ({ ecns: s.ecns.filter((e) => e.id !== id) }))
   },
-  approveECN: async (id) => {
-    const record = await api.approveEcn(id)
+  submitECN: async (id) => {
+    const record = await api.submitEcn(id)
+    set((s) => ({ ecns: s.ecns.map((e) => (e.id === id ? record : e)) }))
+  },
+  approveECN: async (id, payload) => {
+    const record = await api.approveEcn(id, payload)
+    set((s) => ({ ecns: s.ecns.map((e) => (e.id === id ? record : e)) }))
+  },
+  rejectECN: async (id, payload) => {
+    const record = await api.rejectEcn(id, payload)
     set((s) => ({ ecns: s.ecns.map((e) => (e.id === id ? record : e)) }))
   },
   updateECNActionStatus: async (ecnId, actionId, status) => {
     const record = await api.updateEcnActionStatus(ecnId, actionId, status)
     set((s) => ({ ecns: s.ecns.map((e) => (e.id === ecnId ? record : e)) }))
+  },
+
+  addMom: async (data) => {
+    const record = await api.createMom(data)
+    set((s) => ({ moms: [record, ...s.moms] }))
+    return record
+  },
+  updateMom: async (id, data) => {
+    const record = await api.updateMom(id, data)
+    set((s) => ({ moms: s.moms.map((m) => (m.id === id ? record : m)) }))
+  },
+  deleteMom: async (id) => {
+    await api.deleteMom(id)
+    set((s) => ({ moms: s.moms.filter((m) => m.id !== id) }))
+  },
+  attestMom: async (id, payload) => {
+    const record = await api.attestMom(id, payload)
+    set((s) => ({ moms: s.moms.map((m) => (m.id === id ? record : m)) }))
   },
 
   addProcessDetail: async (data) => {

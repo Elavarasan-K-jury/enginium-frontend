@@ -4,14 +4,17 @@ import { useState, useEffect, Fragment } from 'react'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { SlidePanel } from '@/components/ui/SlidePanel'
+import { Modal } from '@/components/ui/Modal'
+import { Input } from '@/components/ui/Input'
+import { AttachmentList } from '@/components/ui/AttachmentList'
 import { useEngineeringStore } from '@/store/engineeringStore'
 import { useAuthStore } from '@/store/authStore'
 import { FilterBar } from '@/components/ui/FilterBar'
-import { Eye, ChevronDown, ChevronRight, CheckCircle2, Check } from 'lucide-react'
+import { Eye, ChevronDown, ChevronRight, CheckCircle2, Check, XCircle, Clock } from 'lucide-react'
 import { inDateRange } from '@/lib/utils'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
 import { toast } from '@/components/ui/Toast'
-import type { EngineeringChangeNote, EngineeringChangeAction } from '@/types'
+import type { EngineeringChangeNote, EngineeringChangeAction, EcnAttachment, Mom } from '@/types'
 
 const actionStatusStyles: Record<string, string> = {
   'Completed': 'bg-success/10 text-success',
@@ -66,8 +69,33 @@ const ecnStatusStyles: Record<EcnStatus, string> = {
 }
 
 const approvalStyles: Record<string, string> = {
+  'Draft': 'bg-text-muted/10 text-text-muted',
+  'Submitted': 'bg-warning/10 text-warning',
   'Approved': 'bg-success/10 text-success',
+  'Rejected': 'bg-error/10 text-error',
   'Pending': 'bg-primary/10 text-primary',
+}
+
+function approvalLabel(status: string | null): string {
+  switch (status) {
+    case 'Approved': return 'Approved'
+    case 'Rejected': return 'Rejected'
+    case 'Submitted': return 'Submitted'
+    case 'Draft': return 'Draft'
+    default: return 'Pending Approval'
+  }
+}
+
+function momAttestationSummary(moms: Mom[], ecnId: string) {
+  const linked = moms.filter((m) => m.ecnId === ecnId)
+  let pending = 0
+  let total = 0
+  for (const m of linked) {
+    const list = m.attendees || []
+    total += list.length
+    pending += list.filter((a) => a.status !== 'Attested').length
+  }
+  return { linked, pending, total }
 }
 
 function getActionSequence(actions: EngineeringChangeAction[], actionId: string) {
@@ -78,18 +106,23 @@ function getActionSequence(actions: EngineeringChangeAction[], actionId: string)
 
 export default function EngineeringChangeNoteReviewPage() {
   const { getName } = useFeatureNames()
-  const { ecns, fetchEcns, approveECN, updateECNActionStatus } = useEngineeringStore()
+  const { ecns, moms, fetchEcns, fetchMoms, approveECN, rejectECN, updateECNActionStatus } = useEngineeringStore()
   const { user } = useAuthStore()
   const isAdmin = user?.roleSlug === 'system-admin' || user?.role?.slug === 'system-admin' || (user?.permissions || []).includes('ALL_ACCESS') || (user?.permissions || []).includes('SYSTEM_ADMIN')
   const canApprove = ((user?.permissions?.includes('ECN_APPROVE')) ?? false) || isAdmin
-  useEffect(() => { fetchEcns() }, [])
+  useEffect(() => { fetchEcns(); fetchMoms() }, [])
   const [search, setSearch] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [reviewItem, setReviewItem] = useState<EngineeringChangeNote | null>(null)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
-  const [approving, setApproving] = useState<string | null>(null)
   const [busyActionId, setBusyActionId] = useState<string | null>(null)
+  const [decisionItem, setDecisionItem] = useState<EngineeringChangeNote | null>(null)
+  const [decisionType, setDecisionType] = useState<'approve' | 'reject'>('approve')
+  const [decisionReason, setDecisionReason] = useState('')
+  const [decisionComment, setDecisionComment] = useState('')
+  const [decisionAttachments, setDecisionAttachments] = useState<EcnAttachment[]>([])
+  const [deciding, setDeciding] = useState(false)
 
   const filtered = ecns
     .filter((e) => inDateRange(e.date, dateFrom, dateTo))
@@ -112,6 +145,44 @@ export default function EngineeringChangeNoteReviewPage() {
   }
 
   const liveReviewItem = reviewItem ? ecns.find((e) => e.id === reviewItem.id) || reviewItem : null
+
+  function openDecision(item: EngineeringChangeNote, type: 'approve' | 'reject') {
+    setDecisionItem(item)
+    setDecisionType(type)
+    setDecisionReason('')
+    setDecisionComment('')
+    setDecisionAttachments([])
+  }
+
+  function closeDecision() {
+    setDecisionItem(null)
+    setDecisionReason('')
+    setDecisionComment('')
+    setDecisionAttachments([])
+  }
+
+  async function handleDecision() {
+    if (!decisionItem) return
+    if (decisionType === 'reject' && !decisionReason.trim()) {
+      toast.error('Rejection reason is required')
+      return
+    }
+    setDeciding(true)
+    try {
+      if (decisionType === 'approve') {
+        await approveECN(decisionItem.id, { comment: decisionComment.trim() || null, attachments: decisionAttachments.length ? decisionAttachments : null })
+        toast.success('ECN approved')
+      } else {
+        await rejectECN(decisionItem.id, { reason: decisionReason.trim(), comment: decisionComment.trim() || null, attachments: decisionAttachments.length ? decisionAttachments : null })
+        toast.success('ECN rejected')
+      }
+      closeDecision()
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Decision failed')
+    } finally {
+      setDeciding(false)
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -162,6 +233,7 @@ export default function EngineeringChangeNoteReviewPage() {
                     const approved = item.approvalStatus === 'Approved'
                     const actions = item.actions || []
                     const allCompleted = actions.length > 0 && actions.every((a) => a.status === 'Completed')
+                    const momAtt = momAttestationSummary(moms, item.id)
                     return (
                       <Fragment key={item.id}>
                         <tr onClick={() => toggleExpand(item.id)} className={`transition-colors cursor-pointer ${expandedIds.has(item.id) ? 'bg-sidebar-hover' : 'hover:bg-sidebar-hover'}`}>
@@ -176,7 +248,7 @@ export default function EngineeringChangeNoteReviewPage() {
                           <td className="px-3 py-2 text-text-muted max-w-[200px] truncate" title={item.ecnDetails || ''}>{item.ecnDetails || '-'}</td>
                           <td className="px-3 py-2">
                             <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${approvalStyles[item.approvalStatus || 'Pending']}`}>
-                              {approved ? <CheckCircle2 className="w-3 h-3 mr-1" /> : null}{approved ? 'Approved' : 'Pending Approval'}
+                              {approved ? <CheckCircle2 className="w-3 h-3 mr-1" /> : null}{approvalLabel(item.approvalStatus)}
                             </span>
                           </td>
                           <td className="px-3 py-2">
@@ -185,30 +257,30 @@ export default function EngineeringChangeNoteReviewPage() {
                           <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center justify-end gap-2">
                               <Button size="sm" variant="secondary" onClick={() => setReviewItem(item)}><Eye className="w-3.5 h-3.5 mr-1" />Review</Button>
-                              {!approved && canApprove && (
-                                <Button
-                                  size="sm"
-                                  disabled={approving === item.id || !allCompleted}
-                                  title={allCompleted ? 'Approve this ECN' : 'Approve once all actions are completed'}
-                                  onClick={async () => {
-                                    setApproving(item.id)
-                                    try {
-                                      await approveECN(item.id)
-                                      toast.success('ECN approved')
-                                    } catch (err: any) {
-                                      toast.error(err?.response?.data?.message || err?.message || 'Failed to approve ECN')
-                                    } finally {
-                                      setApproving(null)
-                                    }
-                                  }}
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5 mr-1" />{approving === item.id ? 'Approving...' : 'Approve'}
-                                </Button>
+                              {canApprove && item.approvalStatus === 'Submitted' && (
+                                <>
+                                  <Button size="sm" variant="secondary" onClick={() => openDecision(item, 'reject')}>
+                                    <XCircle className="w-3.5 h-3.5 mr-1" />Reject
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    disabled={!allCompleted || momAtt.pending > 0}
+                                    title={!allCompleted ? 'Approve once all actions are completed' : momAtt.pending > 0 ? 'Approve once all MoM attestations are complete' : 'Approve this ECN'}
+                                    onClick={() => openDecision(item, 'approve')}
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5 mr-1" />Approve
+                                  </Button>
+                                </>
                               )}
                             </div>
-                            {!approved && canApprove && !allCompleted && actions.length > 0 && (
+                            {canApprove && item.approvalStatus === 'Submitted' && !allCompleted && actions.length > 0 && (
                               <p className="text-[10px] text-amber-600 mt-1">
                                 {actions.filter((a) => a.status !== 'Completed').length} action{actions.filter((a) => a.status !== 'Completed').length !== 1 && 's'} pending - approve after all actions are completed
+                              </p>
+                            )}
+                            {canApprove && item.approvalStatus === 'Submitted' && allCompleted && momAtt.pending > 0 && (
+                              <p className="text-[10px] text-amber-600 mt-1">
+                                MoM attestation pending ({momAtt.pending} attendee{momAtt.pending !== 1 && 's'}) - approve after all attestations are complete
                               </p>
                             )}
                           </td>
@@ -326,18 +398,26 @@ export default function EngineeringChangeNoteReviewPage() {
       >
         {liveReviewItem && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-medium text-text-muted mb-1">Approval Status</p>
                 <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${approvalStyles[liveReviewItem.approvalStatus || 'Pending']}`}>
-                  {liveReviewItem.approvalStatus === 'Approved' ? <CheckCircle2 className="w-3 h-3 mr-1" /> : null}
-                  {liveReviewItem.approvalStatus === 'Approved' ? 'Approved' : 'Pending Approval'}
+                  {liveReviewItem.approvalStatus === 'Approved' ? <CheckCircle2 className="w-3 h-3 mr-1" /> : null}{approvalLabel(liveReviewItem.approvalStatus)}
                 </span>
               </div>
               {liveReviewItem.approvalStatus === 'Approved' && liveReviewItem.approvedBy && (
                 <p className="text-[11px] text-text-muted">Approved by: <span className="text-text-primary">{liveReviewItem.approvedBy}</span>{liveReviewItem.approvedAt ? ` on ${new Date(liveReviewItem.approvedAt).toLocaleDateString()}` : ''}</p>
               )}
+              {liveReviewItem.approvalStatus === 'Submitted' && liveReviewItem.submittedBy && (
+                <p className="text-[11px] text-text-muted">Submitted by: <span className="text-text-primary">{liveReviewItem.submittedBy}</span></p>
+              )}
             </div>
+            {liveReviewItem.approvalStatus === 'Rejected' && liveReviewItem.rejectionReason && (
+              <div className="rounded-lg border border-error/30 bg-error/5 px-3 py-2">
+                <p className="text-[11px] font-medium text-error mb-0.5">Rejection reason</p>
+                <p className="text-xs text-text-primary whitespace-pre-wrap">{liveReviewItem.rejectionReason}</p>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-x-4 gap-y-4">
               <div>
                 <p className="text-xs font-medium text-text-muted mb-1">ECN No</p>
@@ -365,6 +445,60 @@ export default function EngineeringChangeNoteReviewPage() {
               </div>
             </div>
             <div>
+              <AttachmentList attachments={liveReviewItem.attachments} label="Documents" />
+            </div>
+            {(liveReviewItem.approvals || []).length > 0 && (
+              <div>
+                <p className="text-xs font-medium text-text-muted mb-2">Approval History</p>
+                <div className="space-y-2">
+                  {(liveReviewItem.approvals || []).map((ap) => (
+                    <div key={ap.id} className="flex items-start gap-2 rounded-lg border border-border px-3 py-2">
+                      {ap.action === 'Approved' ? <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" /> : ap.action === 'Rejected' ? <XCircle className="w-4 h-4 text-error shrink-0 mt-0.5" /> : <Clock className="w-4 h-4 text-warning shrink-0 mt-0.5" />}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-medium text-text-primary">{ap.action}</span>
+                          <span className="text-[10px] text-text-muted">{ap.actor || '—'} · {new Date(ap.createdAt).toLocaleString()}</span>
+                        </div>
+                        {ap.comment && <p className="text-xs text-text-muted mt-0.5 whitespace-pre-wrap">{ap.comment}</p>}
+                        {ap.attachments && ap.attachments.length > 0 && (
+                          <div className="mt-1"><AttachmentList attachments={ap.attachments} label="" /></div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {(() => {
+              const momAtt = momAttestationSummary(moms, liveReviewItem.id)
+              if (momAtt.linked.length === 0) return null
+              return (
+                <div>
+                  <p className="text-xs font-medium text-text-muted mb-2">Minutes of Meeting ({momAtt.linked.length})</p>
+                  <div className="space-y-2">
+                    {momAtt.linked.map((m) => {
+                      const list = m.attendees || []
+                      const attested = list.filter((a) => a.status === 'Attested').length
+                      const fully = list.length > 0 && attested === list.length
+                      return (
+                        <div key={m.id} className="rounded-lg border border-border px-3 py-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium text-text-primary">{m.momNo}{m.title ? ` — ${m.title}` : ''}</p>
+                              <p className="text-[10px] text-text-muted">{m.date || ''}{m.chairperson ? ` · ${m.chairperson}` : ''}</p>
+                            </div>
+                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${fully ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'}`}>
+                              {attested}/{list.length} attested
+                            </span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })()}
+            <div>
               <p className="text-xs font-medium text-text-muted mb-2">Actions</p>
               {!liveReviewItem.actions || liveReviewItem.actions.length === 0 ? (
                 <p className="text-xs text-text-muted">No actions assigned.</p>
@@ -391,6 +525,9 @@ export default function EngineeringChangeNoteReviewPage() {
                           </p>
                           <p className="text-[11px] text-text-muted">Target: <span className="text-text-primary">{a.targetDate || '-'}</span></p>
                         </div>
+                        {a.attachments && a.attachments.length > 0 && (
+                          <div className="mt-2"><AttachmentList attachments={a.attachments} label="" /></div>
+                        )}
                         {a.status === 'Completed' && a.completedAt && (
                           <p className="text-[11px] text-success mt-1">
                             Completed by {a.completedBy || a.employeeName || 'assigned employee'} on{' '}
@@ -441,6 +578,31 @@ export default function EngineeringChangeNoteReviewPage() {
           </div>
         )}
       </SlidePanel>
+
+      <Modal
+        open={!!decisionItem}
+        onClose={closeDecision}
+        title={decisionType === 'approve' ? 'Approve ECN' : 'Reject ECN'}
+        footer={
+          <div className="flex justify-end gap-3">
+            <Button variant="secondary" onClick={closeDecision}>Cancel</Button>
+            <Button variant={decisionType === 'approve' ? 'primary' : 'danger'} onClick={handleDecision} loading={deciding}>
+              {decisionType === 'approve' ? 'Approve' : 'Reject'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-text-muted">
+            {decisionType === 'approve' ? `Approve ECN ${decisionItem?.ecnNo}?` : `Reject ECN ${decisionItem?.ecnNo}?`}
+          </p>
+          {decisionType === 'reject' && (
+            <Input id="rejectReason" label="Rejection Reason *" placeholder="Why is this ECN being rejected?" value={decisionReason} onChange={(e) => setDecisionReason(e.target.value)} />
+          )}
+          <Input id="decisionComment" label="Comment (optional)" placeholder="Add a comment..." value={decisionComment} onChange={(e) => setDecisionComment(e.target.value)} />
+          <AttachmentList attachments={decisionAttachments} onChange={setDecisionAttachments} label="Attachments" />
+        </div>
+      </Modal>
     </div>
   )
 }

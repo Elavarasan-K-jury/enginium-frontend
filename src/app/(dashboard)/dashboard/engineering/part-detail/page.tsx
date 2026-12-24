@@ -13,14 +13,15 @@ import { Pagination } from '@/components/ui/Pagination'
 import { toast } from '@/components/ui/Toast'
 import { useEngineeringStore } from '@/store/engineeringStore'
 import { useAuthStore } from '@/store/authStore'
-import { Eye, Plus, Pencil, Trash2, X, Printer, Download, Upload } from 'lucide-react'
+import { Eye, Plus, Pencil, Trash2, X, Printer, Download, Upload, FolderOpen, FileText } from 'lucide-react'
 import { inDateRange, resolveFileUrl } from '@/lib/utils'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
-import { getCompany, createPart } from '@/lib/api'
+import { getCompany, createPart, uploadFile } from '@/lib/api'
+import { DrawingPicker } from '@/components/engineering/DrawingPicker'
 import { DeleteConfirmModal } from '@/components/ui/DeleteConfirmModal'
 import { Modal } from '@/components/ui/Modal'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
-import type { Company, PartDetail } from '@/types'
+import type { Company, Drawing, PartDetail } from '@/types'
 
 interface MakeMfgRow {
   key: string
@@ -30,6 +31,7 @@ interface MakeMfgRow {
 
 interface FormData {
   partNo: string; name: string; revision: string; drawingNo: string; drawingRevision: string; unit: string
+  drawingFileUrl: string; drawingFileName: string
   rows: MakeMfgRow[]
 }
 type Errors = Partial<Record<keyof FormData, string>>
@@ -38,6 +40,7 @@ const genKey = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toS
 
 const emptyForm: FormData = {
   partNo: '', name: '', revision: '', drawingNo: '', drawingRevision: '', unit: 'pcs',
+  drawingFileUrl: '', drawingFileName: '',
   rows: [{ key: genKey(), make: '', manufacturingNo: '' }],
 }
 
@@ -129,6 +132,7 @@ export default function PartDetailPage() {
   const [form, setForm] = useState<FormData>({ ...emptyForm })
   const [errors, setErrors] = useState<Errors>({})
   const [saving, setSaving] = useState(false)
+  const [showDrawingPicker, setShowDrawingPicker] = useState(false)
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
@@ -245,6 +249,7 @@ export default function PartDetailPage() {
       partNo: item.partNo, name: item.name, revision: item.revision || '',
       drawingNo: item.drawingNo || '', drawingRevision: item.drawingRevision || '',
       unit: item.unit || 'pcs',
+      drawingFileUrl: item.drawingFileUrl || '', drawingFileName: item.drawingFileName || '',
       rows,
     })
     setErrors({})
@@ -265,6 +270,7 @@ export default function PartDetailPage() {
       partNo: item.partNo, name: item.name, revision: item.revision || '',
       drawingNo: item.drawingNo || '', drawingRevision: item.drawingRevision || '',
       unit: item.unit || 'pcs',
+      drawingFileUrl: item.drawingFileUrl || '', drawingFileName: item.drawingFileName || '',
       rows,
     })
     setErrors({})
@@ -287,6 +293,7 @@ export default function PartDetailPage() {
       const payload = {
         partNo: form.partNo, name: form.name, revision: form.revision || null,
         drawingNo: form.drawingNo || null, drawingRevision: form.drawingRevision || null,
+        drawingFileUrl: form.drawingFileUrl || null, drawingFileName: form.drawingFileName || null,
         unit: form.unit,
         make: makes.length > 0 ? makes : null,
         manufacturingNo: mfgs.length > 0 ? mfgs : null,
@@ -315,6 +322,23 @@ export default function PartDetailPage() {
       const msg = errorMessage(err, 'Failed to delete part')
       toast.error(typeof msg === 'string' ? msg : 'Failed to delete part')
     }
+  }
+
+  async function handleDrawingFile(file: File) {
+    try {
+      const up = await uploadFile(file)
+      setVal('drawingFileUrl', up.url)
+      setVal('drawingFileName', up.originalName)
+    } catch (err: unknown) {
+      toast.error(errorMessage(err, 'Failed to upload drawing. Please try again.'))
+    }
+  }
+
+  function handlePickDrawing(drawing: Drawing) {
+    setVal('drawingFileUrl', drawing.url)
+    setVal('drawingFileName', drawing.fileName)
+    if (!form.drawingNo.trim() && drawing.drawingNo) setVal('drawingNo', drawing.drawingNo)
+    if (!form.drawingRevision.trim() && drawing.revision) setVal('drawingRevision', drawing.revision)
   }
 
   function setVal<K extends keyof FormData>(k: K, v: FormData[K]) {
@@ -480,6 +504,7 @@ ${docNoFooterHtml('engineering.part_detail')}</body></html>`
                    <th className="px-3 py-2 text-left font-medium text-text-muted">Revision</th>
                    <th className="px-3 py-2 text-left font-medium text-text-muted">Drawing No</th>
                    <th className="px-3 py-2 text-left font-medium text-text-muted">Drawing Rev</th>
+                   <th className="px-3 py-2 text-left font-medium text-text-muted">Drawing</th>
                    <th className="px-3 py-2 text-left font-medium text-text-muted">Unit</th>
                    <th className="px-3 py-2 text-left font-medium text-text-muted">Make</th>
                    <th className="px-3 py-2 text-left font-medium text-text-muted">Manufacturing No</th>
@@ -494,6 +519,13 @@ ${docNoFooterHtml('engineering.part_detail')}</body></html>`
                        <td className="px-3 py-2 text-text-muted">{item.revision || '-'}</td>
                        <td className="px-3 py-2 text-text-muted">{item.drawingNo || '-'}</td>
                        <td className="px-3 py-2 text-text-muted">{item.drawingRevision || '-'}</td>
+                       <td className="px-3 py-2">
+                         {item.drawingFileUrl ? (
+                           <a href={resolveFileUrl(item.drawingFileUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline max-w-[180px]" title={item.drawingFileName || 'Open drawing'}>
+                             <FileText className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{item.drawingFileName || 'Open'}</span>
+                           </a>
+                         ) : <span className="text-text-muted">-</span>}
+                       </td>
                        <td className="px-3 py-2 text-text-muted">{item.unit || '-'}</td>
                        <td className="px-3 py-2">{renderPairTags(item.make)}</td>
                       <td className="px-3 py-2">{renderPairTags(item.manufacturingNo)}</td>
@@ -548,6 +580,34 @@ ${docNoFooterHtml('engineering.part_detail')}</body></html>`
             <UnitSelect id="unit" label="Unit *" value={form.unit} onChange={(value) => setVal('unit', value)} error={errors.unit} />
           </div>
 
+          <div>
+            <label className="block text-[11px] font-medium text-text-muted mb-1.5">Drawing File</label>
+            <div className="flex flex-wrap items-center gap-2">
+              {form.drawingFileUrl && (
+                <a href={resolveFileUrl(form.drawingFileUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline max-w-[220px]" title={form.drawingFileName || 'Open drawing'}>
+                  <FileText className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{form.drawingFileName || 'Open'}</span>
+                </a>
+              )}
+              {mode !== 'view' && (
+                <>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Upload drawing">
+                    <Upload className="w-3.5 h-3.5" />{form.drawingFileName ? 'Change' : 'Upload'}
+                    <input type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg,.dwg,.dxf" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleDrawingFile(f); e.target.value = '' }} />
+                  </label>
+                  {can('ENGINEERING_DRAWING_VIEW') && (
+                    <button type="button" onClick={() => setShowDrawingPicker(true)} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Choose from Drawings">
+                      <FolderOpen className="w-3.5 h-3.5" />Library
+                    </button>
+                  )}
+                  {form.drawingFileName && (
+                    <button type="button" onClick={() => { setVal('drawingFileUrl', ''); setVal('drawingFileName', '') }} className="text-text-muted hover:text-error" title="Remove drawing"><X className="w-4 h-4" /></button>
+                  )}
+                </>
+              )}
+              {mode === 'view' && !form.drawingFileUrl && <span className="text-xs text-text-muted">No file</span>}
+            </div>
+          </div>
+
           <div className="border border-border rounded-lg p-3">
             <div className="flex items-center justify-between mb-3">
               <h4 className="text-xs font-semibold text-text-primary">Make & Manufacturing No</h4>
@@ -571,6 +631,12 @@ ${docNoFooterHtml('engineering.part_detail')}</body></html>`
           </div>
         </div>
       </SlidePanel>
+
+      <DrawingPicker
+        open={showDrawingPicker}
+        onClose={() => setShowDrawingPicker(false)}
+        onSelect={handlePickDrawing}
+      />
 
       <Modal open={showImport} onClose={() => setShowImport(false)} title="Import Raw Materials from CSV" size="2xl" footer={
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setShowImport(false)}>Cancel</Button><Button onClick={handleImport} loading={importing} disabled={!importRows.length}>Import</Button></div>

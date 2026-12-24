@@ -1,5 +1,5 @@
 import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
-import type { Vendor, OrderRegister, PurchaseOrder, MaterialInward, QuarantineReview, Batch, BatchTraceability, DeliveryChallan, Customer, DispatchDetail, ClosedChallanDetail, ProcessInventoryItem, POTerm, InventoryAllocation, ApiResponse, SalesCustomer, PurchaseInward, Quotation, CustomerOrder, WorkOrder, SaleInvoice, SaleInvoiceLine, ProductDetail, Project, ProjectInput, PartDetail, BOM, SubAssembly, SubAssemblyInput, EngineeringChangeNote, EngineeringChangeNoteInput, ProcessDetail, ProcessMachineMapping, DepartmentProcessStep, DepartmentProcessStepsMeta, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, ProductionBatch, Tool, MachineDetail, PlannedMaintenance, MaintenanceDetail, SparesManagement, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, FGCredit, TraceabilityReport, InspectionMovement, InspectionMovementBoard, FAIReport, FAIIndexPart, FAIMaterialProcess, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CustomerComplaint, PreventiveAction, EightDReport, StockRegister, Location, MaterialIssue, MaterialReturn, MaterialReturnedNote, MaterialRequirement, RejectionReturn, RmPicklistIssueDetails, RmPicklistIssueRowInput, RmPicklistDeliveryChallan, RmPicklistDeliveryChallanInput, SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Unit, MaterialStats, SalesStats, EngineeringStats, ProductionStats, QualityStats, TrainingCategory, TrainingItem, TrainingPlan, TrainingAssignment, TrainingRecord, TrainingStats, ExternalTraining, SaveQuotationPayload, SaveCustomerOrderPayload, NotificationPreference, InAppNotificationFeed, DataWipeInfo, BackupConfigInfo, BackupInfo, StockShortage, LastPurchase, Company, CompanyBranding, SkillMatrixField, SkillMatrix, Competency, StockShortageGroups, OutsourcingOrder, OutsourcingInward, LastOutsourcingPurchase, VendorStockGroup, VendorStockVendor, DesignInputReport, DesignInputReportInput, DesignPlanReview, DesignPlanReviewInput, DesignOutputDocument, DesignOutputDocumentInput } from '@/types'
+import type { Vendor, OrderRegister, PurchaseOrder, MaterialInward, QuarantineReview, Batch, BatchTraceability, DeliveryChallan, Customer, DispatchDetail, ClosedChallanDetail, ProcessInventoryItem, POTerm, InventoryAllocation, ApiResponse, SalesCustomer, PurchaseInward, Quotation, CustomerOrder, WorkOrder, SaleInvoice, SaleInvoiceLine, ProductDetail, Project, ProjectInput, PartDetail, BOM, SubAssembly, SubAssemblyInput, EngineeringChangeNote, EngineeringChangeNoteInput, EcnAttachment, Mom, MomInput, ProcessDetail, ProcessMachineMapping, DepartmentProcessStep, DepartmentProcessStepsMeta, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, ProductionBatch, Tool, MachineDetail, PlannedMaintenance, MaintenanceDetail, SparesManagement, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, FGCredit, TraceabilityReport, InspectionMovement, InspectionMovementBoard, FAIReport, FAIIndexPart, FAIMaterialProcess, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CustomerComplaint, PreventiveAction, EightDReport, StockRegister, Location, MaterialIssue, MaterialReturn, MaterialReturnedNote, MaterialRequirement, RejectionReturn, RmPicklistIssueDetails, RmPicklistIssueRowInput, RmPicklistDeliveryChallan, RmPicklistDeliveryChallanInput, SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Unit, MaterialStats, SalesStats, EngineeringStats, ProductionStats, QualityStats, TrainingCategory, TrainingItem, TrainingPlan, TrainingAssignment, TrainingRecord, TrainingStats, ExternalTraining, SaveQuotationPayload, SaveCustomerOrderPayload, NotificationPreference, InAppNotificationFeed, DataWipeInfo, BackupConfigInfo, BackupInfo, StockShortage, LastPurchase, Company, CompanyBranding, SkillMatrixField, SkillMatrix, Competency, StockShortageGroups, OutsourcingOrder, OutsourcingInward, LastOutsourcingPurchase, VendorStockGroup, VendorStockVendor, DesignInputReport, DesignInputReportInput, DesignPlanReview, DesignPlanReviewInput, DesignOutputDocument, DesignOutputDocumentInput, DrawingFolder, DrawingFolderNode, DrawingFolderSummary, Drawing, DrawingBrowseResponse, DepartmentOverviewResponse } from '@/types'
 
 export interface UserOption {
   id: string
@@ -291,6 +291,11 @@ export async function getUserOptionsByPermission(permission: string) {
 export async function getDepartmentOptions() {
   const { data } = await api.get('/auth/departments/options')
   return data.data as { id: string; name: string; slug: string }[]
+}
+
+export async function getDepartmentOverview() {
+  const { data } = await api.get('/auth/departments/overview')
+  return data.data as DepartmentOverviewResponse
 }
 
 export async function getPlants(params?: Record<string, string>) {
@@ -1651,14 +1656,55 @@ export async function deleteEcn(id: string) {
   await api.delete(`/engineering/ecns/${id}`)
 }
 
-export async function approveEcn(id: string) {
-  const { data } = await api.post(`/engineering/ecns/${id}/approve`)
+export async function submitEcn(id: string) {
+  const { data } = await api.post(`/engineering/ecns/${id}/submit`)
+  return data.data as EngineeringChangeNote
+}
+
+export async function approveEcn(id: string, payload?: { comment?: string | null; attachments?: EcnAttachment[] | null }) {
+  const { data } = await api.post(`/engineering/ecns/${id}/approve`, payload || {})
+  return data.data as EngineeringChangeNote
+}
+
+export async function rejectEcn(id: string, payload: { reason: string; comment?: string | null; attachments?: EcnAttachment[] | null }) {
+  const { data } = await api.post(`/engineering/ecns/${id}/reject`, payload)
   return data.data as EngineeringChangeNote
 }
 
 export async function updateEcnActionStatus(ecnId: string, actionId: string, status: string) {
   const { data } = await api.put(`/engineering/ecns/${ecnId}/actions/${actionId}/status`, { status })
   return data.data as EngineeringChangeNote
+}
+
+/* ─────────── ENGINEERING - MINUTES OF MEETING (MOM) ─────────── */
+
+export async function getMoms(params?: Record<string, string>) {
+  const { data } = await api.get('/engineering/moms', { params })
+  return data as ApiResponse<Mom[]>
+}
+
+export async function getMom(id: string) {
+  const { data } = await api.get(`/engineering/moms/${id}`)
+  return data.data as Mom
+}
+
+export async function createMom(payload: MomInput) {
+  const { data } = await api.post('/engineering/moms', payload)
+  return data.data as Mom
+}
+
+export async function updateMom(id: string, payload: Partial<MomInput>) {
+  const { data } = await api.put(`/engineering/moms/${id}`, payload)
+  return data.data as Mom
+}
+
+export async function deleteMom(id: string) {
+  await api.delete(`/engineering/moms/${id}`)
+}
+
+export async function attestMom(id: string, payload?: { comment?: string | null; attendeeId?: string | null }) {
+  const { data } = await api.post(`/engineering/moms/${id}/attest`, payload || {})
+  return data.data as Mom
 }
 
 /* ─────────── ENGINEERING - PROCESS DETAILS ─────────── */
@@ -1690,6 +1736,76 @@ export async function updateProcessDetail(id: string, payload: Partial<ProcessDe
 
 export async function deleteProcessDetail(id: string) {
   await api.delete(`/engineering/process-details/${id}`)
+}
+
+/* ─────────── ENGINEERING - DRAWINGS ─────────── */
+
+export interface CreateDrawingPayload {
+  name: string
+  folderId?: string | null
+  originalName: string
+  fileKey: string
+  url: string
+  mimetype?: string | null
+  size?: number | null
+  drawingNo?: string | null
+  revision?: string | null
+}
+
+export interface UpdateDrawingPayload {
+  name?: string | null
+  folderId?: string | null
+  drawingNo?: string | null
+  revision?: string | null
+}
+
+export async function getDrawingTree() {
+  const { data } = await api.get('/engineering/drawings/tree')
+  return data.data as DrawingFolderNode[]
+}
+
+export async function browseDrawings(folderId?: string | null) {
+  const { data } = await api.get('/engineering/drawings/browse', { params: folderId ? { folderId } : {} })
+  return data.data as DrawingBrowseResponse
+}
+
+export async function searchDrawings(q: string) {
+  const { data } = await api.get('/engineering/drawings/search', { params: { q } })
+  return data.data as Drawing[]
+}
+
+export async function createDrawingFolder(payload: { name: string; parentId?: string | null }) {
+  const { data } = await api.post('/engineering/drawings/folders', payload)
+  return data.data as DrawingFolder
+}
+
+export async function updateDrawingFolder(id: string, payload: { name?: string | null; parentId?: string | null }) {
+  const { data } = await api.put(`/engineering/drawings/folders/${id}`, payload)
+  return data.data as DrawingFolder
+}
+
+export async function getDrawingFolderSummary(id: string) {
+  const { data } = await api.get(`/engineering/drawings/folders/${id}/summary`)
+  return data.data as DrawingFolderSummary
+}
+
+export async function deleteDrawingFolder(id: string) {
+  const { data } = await api.delete(`/engineering/drawings/folders/${id}`)
+  return data.data as DrawingFolderSummary
+}
+
+export async function createDrawing(payload: CreateDrawingPayload) {
+  const { data } = await api.post('/engineering/drawings', payload)
+  return data.data as Drawing
+}
+
+export async function updateDrawing(id: string, payload: UpdateDrawingPayload) {
+  const { data } = await api.put(`/engineering/drawings/${id}`, payload)
+  return data.data as Drawing
+}
+
+export async function deleteDrawing(id: string) {
+  await api.delete(`/engineering/drawings/${id}`)
 }
 
 /* ─────────── ENGINEERING - PROCESS MACHINE MAPPINGS ─────────── */

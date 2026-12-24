@@ -25,7 +25,7 @@ interface SearchableSelectProps {
 
 export function SearchableSelect({
   label, error, options, value, onChange,
-  placeholder = 'Type to search...', id, disabled, entity = 'customer', openOnFocus = true,
+  placeholder = 'Type to search...', maxResults, id, disabled, entity = 'customer', openOnFocus = true,
 }: SearchableSelectProps) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -37,12 +37,15 @@ export function SearchableSelect({
   const selected = options.find((o) => o.value === value)
 
   const matched = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return options
-    return options.filter((o) => o.label.toLowerCase().includes(q))
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    if (tokens.length === 0) return options
+    return options.filter((o) => {
+      const haystack = `${o.label} ${o.value}`.toLowerCase()
+      return tokens.every((token) => haystack.includes(token))
+    })
   }, [options, query])
 
-  const results = matched
+  const results = maxResults && maxResults > 0 ? matched.slice(0, maxResults) : matched
 
   function updatePos() {
     const el = inputRef.current
@@ -155,7 +158,7 @@ export function SearchableSelect({
                 <li className="px-3 py-1.5 text-[11px] font-medium text-text-muted border-b border-border sticky top-0 bg-surface">
                   {matched.length} {entity}{matched.length !== 1 && 's'} available — type to narrow down
                 </li>
-                {matched.map((o) => (
+                {results.map((o) => (
                   <li key={o.value}>
                     <button
                       type="button"

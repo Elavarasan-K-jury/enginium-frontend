@@ -15,7 +15,7 @@ import { useAuthStore } from '@/store/authStore'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { Pagination } from '@/components/ui/Pagination'
 import { uploadFile } from '@/lib/api'
-import { Eye, Plus, Pencil, Trash2, CheckCircle2, ChevronDown, Upload, X, FileText, Printer, RotateCcw } from 'lucide-react'
+import { Eye, Plus, Pencil, Trash2, CheckCircle2, ChevronDown, Upload, X, FileText, Printer, RotateCcw, FolderOpen } from 'lucide-react'
 import { toast } from '@/components/ui/Toast'
 import { inDateRange, resolveFileUrl } from '@/lib/utils'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
@@ -23,7 +23,8 @@ import { getCompany } from '@/lib/api'
 import { DeleteConfirmModal } from '@/components/ui/DeleteConfirmModal'
 import { confirmDialog } from '@/components/ui/ConfirmDialog'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
-import type { Company, ProductDetail } from '@/types'
+import type { Company, Drawing, ProductDetail } from '@/types'
+import { DrawingPicker } from '@/components/engineering/DrawingPicker'
 
 interface FormData {
   productNo: string; internalPn: string; name: string; unit: string; revision: string; drawingNo: string
@@ -85,6 +86,7 @@ export default function ProductDetailPage() {
   const [pageSize, setPageSize] = useState(10)
   const [activeTab, setActiveTab] = useState<'received' | 'not_received' | 'all'>('received')
   const [saving, setSaving] = useState(false)
+  const [showDrawingPicker, setShowDrawingPicker] = useState(false)
 
   const orderReceivedProductIds = useMemo(() => {
     const receivedNos = new Set<string>()
@@ -104,6 +106,13 @@ export default function ProductDetailPage() {
     })
     return receivedIds
   }, [quotations, products])
+
+  function handlePickDrawing(drawing: Drawing) {
+    setVal('drawingFileUrl', drawing.url)
+    setVal('drawingFileName', drawing.fileName)
+    if (!form.drawingNo.trim() && drawing.drawingNo) setVal('drawingNo', drawing.drawingNo)
+    if (!form.drawingRevision.trim() && drawing.revision) setVal('drawingRevision', drawing.revision)
+  }
 
 async function handleFile(key: 'drawing' | 'processSheet', file: File) {
     setFileError('')
@@ -715,16 +724,23 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
             <div className="flex-1">
               <Input id="drawingNo" label="Drawing No" placeholder="e.g. DWG-001" value={form.drawingNo} onChange={(e) => setVal('drawingNo', e.target.value)} />
             </div>
-            <div className="pb-0.5">
+            <div className="pb-0.5 flex items-center gap-2">
               {mode === 'view' ? (
                 form.drawingFileUrl ? (
                   <a href={resolveFileUrl(form.drawingFileUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline" title="Open drawing"><FileText className="w-3.5 h-3.5" />Open</a>
                 ) : <span className="text-xs text-text-muted">No file</span>
               ) : (
-                <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Upload drawing">
-                  <Upload className="w-3.5 h-3.5" />{form.drawingFileName ? 'Change' : 'Upload'}
-                  <input type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg,.dwg,.dxf" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile('drawing', f); e.target.value = '' }} />
-                </label>
+                <>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Upload drawing">
+                    <Upload className="w-3.5 h-3.5" />{form.drawingFileName ? 'Change' : 'Upload'}
+                    <input type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg,.dwg,.dxf" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile('drawing', f); e.target.value = '' }} />
+                  </label>
+                  {can('ENGINEERING_DRAWING_VIEW') && (
+                    <button type="button" onClick={() => setShowDrawingPicker(true)} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Choose from Drawings">
+                      <FolderOpen className="w-3.5 h-3.5" />Library
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -772,6 +788,12 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
         </div>
         {fileError && <p className="mt-2 text-xs text-error">{fileError}</p>}
       </SlidePanel>
+
+      <DrawingPicker
+        open={showDrawingPicker}
+        onClose={() => setShowDrawingPicker(false)}
+        onSelect={handlePickDrawing}
+      />
 
       <DeleteConfirmModal
         open={del.showDeleteModal}
