@@ -41,7 +41,7 @@ import { updateRouteCardLine, getInprocessInspections, getFinalInspections, getL
 import type { InprocessInspection, InspectionReading, FinalInspection } from '@/types'
 
 interface LineForm {
-  id: string; key: string; processId: string; sequenceNo: number; departmentId: string | null; roleId: string | null; operationDetail: string; description: string; fixtureUsed: string; fixtureIds: string[]; toolList: string; toolIds: string[]; machineAssigned: string; alternateMachines: string[]; setupTime: string; machineTime: string; ncProgram: string; operationImages: string[]; status: string; acceptedQty: string; rejectedQty: string; rejectionRemarks: string; nonConformingQty: string; nonConformingRemarks: string; originalStatus?: string; isFinalInspection: boolean
+  id: string; key: string; processId: string; sequenceNo: number; departmentId: string | null; roleId: string | null; operationDetail: string; description: string; fixtureUsed: string; fixtureIds: string[]; toolList: string; toolIds: string[]; machineAssigned: string; alternateMachines: string[]; setupTime: string; machineTime: string; standardSetupMinutes: string; standardCycleMinutes: string; ncProgram: string; operationImages: string[]; status: string; acceptedQty: string; rejectedQty: string; rejectionRemarks: string; nonConformingQty: string; nonConformingRemarks: string; originalStatus?: string; isFinalInspection: boolean
 }
 
 interface FormData {
@@ -53,7 +53,7 @@ type Errors = Record<string, string>
 const emptyLine = (): LineForm => ({
   id: '', key: crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
   processId: '', sequenceNo: 0, departmentId: null, roleId: null, operationDetail: '', description: '', fixtureUsed: '', fixtureIds: [], toolList: '',
-  machineAssigned: '', alternateMachines: [], toolIds: [], setupTime: '', machineTime: '', ncProgram: '', operationImages: [], status: 'Pending',
+  machineAssigned: '', alternateMachines: [], toolIds: [], setupTime: '', machineTime: '', standardSetupMinutes: '', standardCycleMinutes: '', ncProgram: '', operationImages: [], status: 'Pending',
   acceptedQty: '', rejectedQty: '', rejectionRemarks: '', nonConformingQty: '', nonConformingRemarks: '',
   isFinalInspection: false,
 })
@@ -234,6 +234,8 @@ export default function RouteCardPage() {
       alternateMachines: mappedMachineNames.filter((name) => name !== machineAssigned),
       setupTime: p.setupTime || '',
       machineTime: p.machineTime || '',
+      standardSetupMinutes: p.standardSetupMinutes == null ? '' : String(p.standardSetupMinutes),
+      standardCycleMinutes: p.standardCycleMinutes == null ? '' : String(p.standardCycleMinutes),
       ncProgram: p.ncProgram || '',
       operationImages: p.operationImages || [],
       isFinalInspection: p.isFinalInspection === true,
@@ -499,7 +501,10 @@ function openEdit(item: RouteCard & { line?: typeof routeCardLines[0] | null }) 
             id: l.id, key: l.id, processId: '', sequenceNo: l.sequenceNo, departmentId: l.departmentId || null, roleId: l.roleId || null, operationDetail: l.operationDetail,
             description: l.description || '', fixtureUsed: l.fixtureUsed || '', fixtureIds: l.fixtureIds || [], toolList: l.toolList || '', toolIds: l.toolIds || [],
             machineAssigned: l.machineAssigned || '', alternateMachines: l.alternateMachines || [], setupTime: l.setupTime || '',
-            machineTime: l.machineTime || '', ncProgram: l.ncProgram || '',
+            machineTime: l.machineTime || '',
+            standardSetupMinutes: l.standardSetupMinutes == null ? '' : String(l.standardSetupMinutes),
+            standardCycleMinutes: l.standardCycleMinutes == null ? '' : String(l.standardCycleMinutes),
+            ncProgram: l.ncProgram || '',
             operationImages: l.operationImages || [], status: l.status || 'Pending',
             acceptedQty: l.acceptedQty || '', rejectedQty: l.rejectedQty || '',
             rejectionRemarks: l.rejectionRemarks || '', nonConformingQty: l.nonConformingQty || '',
@@ -527,7 +532,10 @@ function openView(item: RouteCard & { line?: typeof routeCardLines[0] | null }) 
             id: l.id, key: l.id, processId: '', sequenceNo: l.sequenceNo, departmentId: l.departmentId || null, roleId: l.roleId || null, operationDetail: l.operationDetail,
             description: l.description || '', fixtureUsed: l.fixtureUsed || '', fixtureIds: l.fixtureIds || [], toolList: l.toolList || '', toolIds: l.toolIds || [],
             machineAssigned: l.machineAssigned || '', alternateMachines: l.alternateMachines || [], setupTime: l.setupTime || '',
-            machineTime: l.machineTime || '', ncProgram: l.ncProgram || '',
+            machineTime: l.machineTime || '',
+            standardSetupMinutes: l.standardSetupMinutes == null ? '' : String(l.standardSetupMinutes),
+            standardCycleMinutes: l.standardCycleMinutes == null ? '' : String(l.standardCycleMinutes),
+            ncProgram: l.ncProgram || '',
             operationImages: l.operationImages || [], status: l.status || 'Pending',
             acceptedQty: l.acceptedQty || '', rejectedQty: l.rejectedQty || '',
             rejectionRemarks: l.rejectionRemarks || '', nonConformingQty: l.nonConformingQty || '',
@@ -572,6 +580,8 @@ function openView(item: RouteCard & { line?: typeof routeCardLines[0] | null }) 
         alternateMachines: l.alternateMachines.filter(Boolean).length > 0 ? l.alternateMachines.filter(Boolean) : null,
         toolIds: l.toolIds.length > 0 ? l.toolIds : null,
         setupTime: l.setupTime || null, machineTime: l.machineTime || null,
+        standardSetupMinutes: l.standardSetupMinutes === '' ? null : Number(l.standardSetupMinutes),
+        standardCycleMinutes: l.standardCycleMinutes === '' ? null : Number(l.standardCycleMinutes),
         ncProgram: l.ncProgram || null,
         operationImages: l.operationImages.length > 0 ? l.operationImages : null,
         status: l.status || 'Pending',
@@ -954,6 +964,8 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
       machineAssigned: line.machineAssigned || '',
       setupTime: line.setupTime || '',
       machineTime: line.machineTime || '',
+      standardSetupMinutes: line.standardSetupMinutes == null ? '' : String(line.standardSetupMinutes),
+      standardCycleMinutes: line.standardCycleMinutes == null ? '' : String(line.standardCycleMinutes),
       status: line.status || 'Pending',
       acceptedQty: line.acceptedQty ?? '',
       rejectedQty: line.rejectedQty ?? '',
@@ -1124,6 +1136,8 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
                                     <th className="px-3 py-1.5 text-left font-medium text-text-muted">Description</th>
                                     <th className="px-3 py-1.5 text-left font-medium text-text-muted">Setup Time</th>
                                     <th className="px-3 py-1.5 text-left font-medium text-text-muted">Machine Time</th>
+                                    <th className="px-3 py-1.5 text-left font-medium text-text-muted">Std Setup (min)</th>
+                                    <th className="px-3 py-1.5 text-left font-medium text-text-muted">Std Cycle (min)</th>
                                     <th className="px-3 py-1.5 text-left font-medium text-text-muted">Status</th>
                                     <th className="px-3 py-1.5 text-right font-medium text-text-muted">Approved Qty</th>
                                     <th className="px-3 py-1.5 text-right font-medium text-text-muted">Rejected Qty</th>
@@ -1161,6 +1175,8 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
                                       <td className="px-3 py-1.5 text-text-muted max-w-[200px] truncate">{line.description || '-'}</td>
                                       <td className="px-3 py-1.5 text-text-muted">{line.setupTime || '-'}</td>
                                       <td className="px-3 py-1.5 text-text-muted">{line.machineTime || '-'}</td>
+                                      <td className="px-3 py-1.5 text-text-muted">{line.standardSetupMinutes != null ? `${line.standardSetupMinutes} min` : '-'}</td>
+                                      <td className="px-3 py-1.5 text-text-muted">{line.standardCycleMinutes != null ? `${line.standardCycleMinutes} min` : '-'}</td>
                                       <td className="px-3 py-1.5"><span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${line.status === 'Completed' ? 'bg-success/10 text-success' : line.status === 'In Progress' ? 'bg-warning/10 text-warning' : 'bg-text-muted/10 text-text-muted'}`}>{line.status || 'Pending'}</span></td>
                                       <td className="px-3 py-1.5 text-right text-text-primary">{qaLogs.length > 0 ? fmtQty(approvedSum) : '—'}</td>
                                       <td className="px-3 py-1.5 text-right text-text-primary">{qaLogs.length > 0 ? fmtQty(rejectedSum) : '—'}</td>
@@ -1176,7 +1192,7 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
                                     </tr>
                                     {logs.length > 0 && (
                                       <tr className="bg-sidebar-hover/30">
-                                        <td colSpan={11} className="px-3 py-1.5 text-[11px] text-text-muted">
+                                        <td colSpan={13} className="px-3 py-1.5 text-[11px] text-text-muted">
                                           <span className="font-medium">Operator logs:</span>{' '}
                                           {Array.from(byOp.entries()).map(([name, v], i, arr) => (
                                             <span key={name} className="mr-3 inline-flex items-center gap-1">
@@ -1421,6 +1437,8 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
                     </div>
                     <Input id={`line-setup-${line.key}`} label="Setup Time" placeholder="e.g. 30 min" value={line.setupTime} onChange={(e) => updateLine(line.key, 'setupTime', e.target.value)} />
                     <Input id={`line-mt-${line.key}`} label="Machine Time" placeholder="e.g. 15 min" value={line.machineTime} onChange={(e) => updateLine(line.key, 'machineTime', e.target.value)} />
+                    <Input id={`line-std-setup-${line.key}`} label="Standard Setup Minutes" type="number" min="0" step="0.01" placeholder="e.g. 30" value={line.standardSetupMinutes} onChange={(e) => updateLine(line.key, 'standardSetupMinutes', e.target.value)} />
+                    <Input id={`line-std-cycle-${line.key}`} label="Standard Cycle Minutes / Unit" type="number" min="0" step="0.01" placeholder="e.g. 2" value={line.standardCycleMinutes} onChange={(e) => updateLine(line.key, 'standardCycleMinutes', e.target.value)} />
                     <div className="col-span-2">
                       <Textarea id={`line-nc-${line.key}`} label="NC Program" rows={3} placeholder={line.ncProgram ? '' : 'None - fetched from process detail'} value={line.ncProgram} disabled className="resize-y min-h-[60px]" />
                     </div>
@@ -1523,6 +1541,8 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
                 </div>
                 <Input id="leOpSetup" label="Setup Time" placeholder="e.g. 30 min" value={lineForm.setupTime || ''} onChange={(e) => setLineForm((p) => ({ ...p, setupTime: e.target.value }))} />
                 <Input id="leOpMachTime" label="Machine Time" placeholder="e.g. 2 hours" value={lineForm.machineTime || ''} onChange={(e) => setLineForm((p) => ({ ...p, machineTime: e.target.value }))} />
+                <Input id="leOpStdSetup" label="Standard Setup Minutes" type="number" min="0" step="0.01" placeholder="e.g. 30" value={lineForm.standardSetupMinutes ?? ''} onChange={(e) => setLineForm((p) => ({ ...p, standardSetupMinutes: e.target.value }))} />
+                <Input id="leOpStdCycle" label="Standard Cycle Minutes / Unit" type="number" min="0" step="0.01" placeholder="e.g. 2" value={lineForm.standardCycleMinutes ?? ''} onChange={(e) => setLineForm((p) => ({ ...p, standardCycleMinutes: e.target.value }))} />
               </div>
             </div>
             <div>
@@ -1570,6 +1590,8 @@ ${docNoFooterHtml('production.route_card')}</body></html>`
                 <div className="col-span-2"><p className="text-[11px] text-text-muted mb-1">Description</p><p className="text-sm text-text-primary">{viewingLine.line.description || '-'}</p></div>
                 <div><p className="text-[11px] text-text-muted mb-1">Setup Time</p><p className="text-sm text-text-primary">{viewingLine.line.setupTime || '-'}</p></div>
                 <div><p className="text-[11px] text-text-muted mb-1">Machine Time</p><p className="text-sm text-text-primary">{viewingLine.line.machineTime || '-'}</p></div>
+                <div><p className="text-[11px] text-text-muted mb-1">Standard Setup</p><p className="text-sm text-text-primary">{viewingLine.line.standardSetupMinutes != null ? `${viewingLine.line.standardSetupMinutes} min` : '-'}</p></div>
+                <div><p className="text-[11px] text-text-muted mb-1">Standard Cycle / Unit</p><p className="text-sm text-text-primary">{viewingLine.line.standardCycleMinutes != null ? `${viewingLine.line.standardCycleMinutes} min` : '-'}</p></div>
               </div>
             </div>
             <div className="border-t border-border pt-4">

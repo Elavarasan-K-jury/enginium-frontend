@@ -37,6 +37,7 @@ interface LineRow {
   make: string
   manufacturer: string
   heatCode: string
+  certificateEntries: string[]
 }
 
 interface FormData {
@@ -52,7 +53,7 @@ type Errors = Partial<Record<'supplierId' | 'orderNumber' | 'lines', string>>
 
 const genKey = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 
-const toLineRow = (l: { id: string; partNumber: string; description: string | null; revision: string | null; quantity: number; unit?: string | null; requiredDate: string | null; received?: number; rejected?: number; pending?: number; make?: string | null; manufacturer?: string | null; heatCode?: string | null }, qtyReceived = ''): LineRow => ({
+const toLineRow = (l: { id: string; partNumber: string; description: string | null; revision: string | null; quantity: number; unit?: string | null; requiredDate: string | null; received?: number; rejected?: number; pending?: number; make?: string | null; manufacturer?: string | null; heatCode?: string | null; certificateEntries?: string[] | null; certificateNo?: string | null }, qtyReceived = ''): LineRow => ({
   key: genKey(),
   purchaseOrderLineId: l.id,
   partNumber: l.partNumber,
@@ -68,6 +69,7 @@ const toLineRow = (l: { id: string; partNumber: string; description: string | nu
   make: l.make || '',
   manufacturer: l.manufacturer || '',
   heatCode: l.heatCode || '',
+  certificateEntries: (l.certificateEntries?.length ? l.certificateEntries : (l.certificateNo ? [l.certificateNo] : [''])).map((entry) => entry || ''),
 })
 
 const emptyForm: FormData = {
@@ -95,6 +97,7 @@ interface TableLine {
   make?: string | null
   manufacturer?: string | null
   heatCode?: string | null
+  certificateEntries?: string[] | null
 }
 
 interface PreviewRecord {
@@ -295,6 +298,11 @@ export default function MaterialInwardPage() {
         make: l.make || '',
         manufacturer: l.manufacturer || '',
         heatCode: (l as { heatCode?: string | null }).heatCode || '',
+        certificateEntries: (() => {
+          const cert = l as { certificateEntries?: string[] | null; certificateNo?: string | null }
+          const entries = cert.certificateEntries?.length ? cert.certificateEntries : (cert.certificateNo ? [cert.certificateNo] : [''])
+          return entries.map((entry) => entry || '')
+        })(),
       })),
     })
     setErrors({})
@@ -353,6 +361,36 @@ export default function MaterialInwardPage() {
     if (errors.lines) setErrors((prev) => { const n = { ...prev }; delete n.lines; return n })
   }
 
+  function addCertificateEntry(key: string) {
+    setForm((prev) => ({
+      ...prev,
+      lines: prev.lines.map((l) => l.key === key ? { ...l, certificateEntries: [...(l.certificateEntries || []), ''] } : l),
+    }))
+  }
+
+  function updateCertificateEntry(key: string, index: number, value: string) {
+    setForm((prev) => ({
+      ...prev,
+      lines: prev.lines.map((l) => {
+        if (l.key !== key) return l
+        const entries = l.certificateEntries.length ? [...l.certificateEntries] : ['']
+        entries[index] = value
+        return { ...l, certificateEntries: entries }
+      }),
+    }))
+  }
+
+  function removeCertificateEntry(key: string, index: number) {
+    setForm((prev) => ({
+      ...prev,
+      lines: prev.lines.map((l) => {
+        if (l.key !== key) return l
+        const entries = (l.certificateEntries.length ? l.certificateEntries : ['']).filter((_, i) => i !== index)
+        return { ...l, certificateEntries: entries.length ? entries : [''] }
+      }),
+    }))
+  }
+
   function openPreview(record: PreviewRecord) {
     setPreview(record)
     setPreviewDraft(false)
@@ -373,6 +411,7 @@ export default function MaterialInwardPage() {
         quantityReceived: l.quantityReceived ? parseFloat(l.quantityReceived) : null,
         unit: l.unit || null,
         heatCode: l.heatCode || null,
+        certificateEntries: l.certificateEntries.map((entry) => entry.trim()).filter(Boolean),
       })),
     })
     setPreviewDraft(true)
@@ -390,6 +429,7 @@ export default function MaterialInwardPage() {
         quantityReceived: l.quantityReceived ? parseFloat(l.quantityReceived) : null,
         unit: l.unit || null,
         heatCode: l.heatCode || null,
+        certificateEntries: l.certificateEntries.map((entry) => entry.trim()).filter(Boolean),
       })),
     }
   }
@@ -484,6 +524,7 @@ ${docNoFooterHtml('material.material_inward')}</body>
         unit: l.unit || undefined,
         requiredDate: l.requiredDate || null,
         heatCode: l.heatCode?.trim() || undefined,
+        certificateEntries: l.certificateEntries.map((entry) => entry.trim()).filter(Boolean),
       })),
     }
     setSaving(true)
@@ -659,6 +700,7 @@ ${docNoFooterHtml('material.material_inward')}</body>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Make</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Manufacturer</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Heat Code</th>
+                                  <th className="px-3 py-2 text-left font-medium text-text-muted">Certificate</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Already Received</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Qty Received</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Pending</th>
@@ -679,6 +721,9 @@ ${docNoFooterHtml('material.material_inward')}</body>
                                           <td className="px-3 py-2 text-text-muted">{l.make || '-'}</td>
                                           <td className="px-3 py-2 text-text-muted">{l.manufacturer || '-'}</td>
                                           <td className="px-3 py-2 text-text-primary">{(l as { heatCode?: string | null }).heatCode || '-'}</td>
+                                          <td className="px-3 py-2 text-text-primary">
+                                            {(l.certificateEntries || []).filter(Boolean).join(', ') || '-'}
+                                          </td>
                                           <td className="px-3 py-2 text-text-muted">
                                             {fmtQty(en.already)}{l.unit ? ` ${l.unit}` : ''}
                                             {en.alreadyDates.length > 0 && (
@@ -839,6 +884,47 @@ ${docNoFooterHtml('material.material_inward')}</body>
                         onChange={(e) => setForm((prev) => ({ ...prev, lines: prev.lines.map((l) => (l.key === line.key ? { ...l, heatCode: e.target.value } : l)) }))}
                         disabled={mode === 'view'}
                       />
+                      <div className="col-span-2">
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-xs font-medium text-text-secondary">Certificates of Conformance</label>
+                          {mode !== 'view' && (
+                            <button
+                              type="button"
+                              onClick={() => addCertificateEntry(line.key)}
+                              className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                            >
+                              <Plus className="w-3.5 h-3.5" /> Add Certificate
+                            </button>
+                          )}
+                        </div>
+                        {mode === 'view' && line.certificateEntries.filter(Boolean).length === 0 ? (
+                          <span className="text-xs text-text-muted">No certificates</span>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {(line.certificateEntries.length ? line.certificateEntries : ['']).map((entry, ci) => (
+                              <div key={ci} className="flex items-center gap-2">
+                                <Input
+                                  id={`in-cert-entry-${line.key}-${ci}`}
+                                  placeholder={`e.g. CoC-${ci + 1}`}
+                                  value={entry}
+                                  onChange={(e) => updateCertificateEntry(line.key, ci, e.target.value)}
+                                  disabled={mode === 'view'}
+                                />
+                                {mode !== 'view' && line.certificateEntries.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => removeCertificateEntry(line.key, ci)}
+                                    className="p-1.5 text-text-muted hover:text-error rounded hover:bg-sidebar-hover"
+                                    title="Remove certificate"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                       <div>
                         <Input
                           id={`in-qtyrecv-${line.key}`}
@@ -889,6 +975,7 @@ ${docNoFooterHtml('material.material_inward')}</body>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Revision</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Unit</th>
                   <th className="px-3 py-2 text-left font-medium text-text-muted">Heat Code</th>
+                  <th className="px-3 py-2 text-left font-medium text-text-muted">Certificate</th>
                   <th className="px-3 py-2 text-right font-medium text-text-muted">Qty Ordered</th>
                   <th className="px-3 py-2 text-right font-medium text-text-muted">Already Received</th>
                   <th className="px-3 py-2 text-right font-medium text-text-muted">Qty Received</th>
@@ -905,6 +992,9 @@ ${docNoFooterHtml('material.material_inward')}</body>
                         <td className="px-3 py-2 text-text-muted">{l.revision || '-'}</td>
                         <td className="px-3 py-2 text-text-muted">{l.unit || '-'}</td>
                         <td className="px-3 py-2 text-text-primary">{l.heatCode || '-'}</td>
+                        <td className="px-3 py-2 text-text-primary">
+                          {(l.certificateEntries || []).filter(Boolean).join(', ') || '-'}
+                        </td>
                         <td className="px-3 py-2 text-right text-text-muted">{fmtQty(en.ordered)}</td>
                         <td className="px-3 py-2 text-right text-text-muted">
                           {fmtQty(en.already)}

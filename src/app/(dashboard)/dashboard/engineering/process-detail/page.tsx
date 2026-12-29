@@ -39,6 +39,7 @@ interface ProcessBox {
   departmentId: string; roleId: string
   ncProgram: string; ncProgramRevision: string; fixtureUsed: string; fixtureIds: string[]; toolList: string; toolIds: string[]; machine: string; alternateMachines: string[]; notes: string
   setupTime: string; machineTime: string
+  standardSetupMinutes: string; standardCycleMinutes: string
   isFinalInspection: boolean
   imageUrls: string[]
   newImageFiles: NewImage[]
@@ -62,6 +63,7 @@ const emptyBox = (): ProcessBox => ({
   departmentId: '', roleId: '',
   ncProgram: '', ncProgramRevision: '', fixtureUsed: '', fixtureIds: [], toolList: '', toolIds: [], machine: '', alternateMachines: [], notes: '',
   setupTime: '', machineTime: '',
+  standardSetupMinutes: '', standardCycleMinutes: '',
   isFinalInspection: false,
   imageUrls: [], newImageFiles: [], drawingFiles: [],
 })
@@ -211,6 +213,8 @@ export default function ProcessDetailPage() {
       toolList: item.toolList || '', toolIds: item.toolIds || [], machine: item.machine || '', alternateMachines: item.alternateMachines || [], notes: item.notes || '',
       setupTime: item.setupTime || '',
       machineTime: item.machineTime || '',
+      standardSetupMinutes: item.standardSetupMinutes == null ? '' : String(item.standardSetupMinutes),
+      standardCycleMinutes: item.standardCycleMinutes == null ? '' : String(item.standardCycleMinutes),
       isFinalInspection: item.isFinalInspection === true,
       imageUrls: item.operationImages || [], newImageFiles: [],
       drawingFiles: item.drawingFiles || [],
@@ -224,6 +228,20 @@ export default function ProcessDetailPage() {
     })
     setErrors({})
     setEditId(item.id)
+    setMode('edit')
+    setShowForm(true)
+  }
+
+  function openEditGroup(group: Group) {
+    const first = group.items[0]
+    setForm({
+      productId: group.product?.id || first.productId,
+      productNumber: group.product?.productNo || first.productNumber || '',
+      revision: group.product?.revision || first.revision || '',
+      boxes: group.items.map(fillBox),
+    })
+    setErrors({})
+    setEditId(first.id)
     setMode('edit')
     setShowForm(true)
   }
@@ -266,6 +284,8 @@ export default function ProcessDetailPage() {
           operationImages: urls,
           drawingFiles: box.drawingFiles,
           setupTime: box.setupTime || null, machineTime: box.machineTime || null,
+          standardSetupMinutes: box.standardSetupMinutes === '' ? null : Number(box.standardSetupMinutes),
+          standardCycleMinutes: box.standardCycleMinutes === '' ? null : Number(box.standardCycleMinutes),
           isFinalInspection: box.isFinalInspection,
         }
         if (box.id) {
@@ -472,7 +492,7 @@ export default function ProcessDetailPage() {
                           <td className="px-3 py-2 text-right">
                             <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                               {can('ENGINEERING_PROCESS_DETAIL_EDIT') && (
-                                <button onClick={() => openEdit(group.items[0])} className="p-1.5 text-text-muted hover:text-primary rounded-lg hover:bg-sidebar-hover" title="Edit first process"><Pencil className="w-3.5 h-3.5" /></button>
+                                <button onClick={() => openEditGroup(group)} className="p-1.5 text-text-muted hover:text-primary rounded-lg hover:bg-sidebar-hover" title="Edit all processes"><Pencil className="w-3.5 h-3.5" /></button>
                               )}
                               <button onClick={() => { setForm({ productId: group.product?.id || group.items[0].productId, productNumber: group.product?.productNo || group.items[0].productNumber || '', revision: group.product?.revision || group.items[0].revision || '', boxes: [emptyBox()] }); setErrors({}); setEditId(null); setMode('create'); setShowForm(true) }} className="p-1.5 text-text-muted hover:text-success rounded-lg hover:bg-sidebar-hover" title="Add new process"><Plus className="w-3.5 h-3.5" /></button>
                             </div>
@@ -493,6 +513,8 @@ export default function ProcessDetailPage() {
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Machine</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Setup Time</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Machine Time</th>
+                                  <th className="px-3 py-2 text-left font-medium text-text-muted">Std Setup (min)</th>
+                                  <th className="px-3 py-2 text-left font-medium text-text-muted">Std Cycle (min)</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Created On</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Images</th>
                                   <th className="px-3 py-2 text-left font-medium text-text-muted">Drawings</th>
@@ -511,6 +533,8 @@ export default function ProcessDetailPage() {
                                       <td className="px-3 py-2 text-text-muted">{item.machine || '-'}{(item.alternateMachines || []).filter(Boolean).length > 0 && <span className="text-[10px] text-text-muted/70"> +{(item.alternateMachines || []).filter(Boolean).length} alt</span>}</td>
                                       <td className="px-3 py-2 text-text-muted">{item.setupTime || '-'}</td>
                                       <td className="px-3 py-2 text-text-muted">{item.machineTime || '-'}</td>
+                                      <td className="px-3 py-2 text-text-muted">{item.standardSetupMinutes != null ? `${item.standardSetupMinutes} min` : '-'}</td>
+                                      <td className="px-3 py-2 text-text-muted">{item.standardCycleMinutes != null ? `${item.standardCycleMinutes} min` : '-'}</td>
                                       <td className="px-3 py-2 text-text-muted whitespace-nowrap">{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '-'}</td>
                                       <td className="px-3 py-2">
                                         {item.operationImages && item.operationImages.length > 0 ? (
@@ -558,7 +582,7 @@ export default function ProcessDetailPage() {
       <SlidePanel mode={mode}
         open={showForm}
         onClose={() => setShowForm(false)}
-        title={editId ? 'Edit Process Detail' : 'Add Process Details'}
+        title={editId ? (form.boxes.length > 1 ? 'Edit Process Details' : 'Edit Process Detail') : 'Add Process Details'}
         width="lg"
         footer={
           <div className="flex justify-end gap-3">
@@ -645,6 +669,8 @@ export default function ProcessDetailPage() {
                     </div>
                     <Input id={`box-setup-${box.key}`} label="Setup Time" placeholder="e.g. 30 min" value={box.setupTime} onChange={(e) => updateBox(box.key, 'setupTime', e.target.value)} />
                     <Input id={`box-machtime-${box.key}`} label="Machine Time" placeholder="e.g. 15 min" value={box.machineTime} onChange={(e) => updateBox(box.key, 'machineTime', e.target.value)} />
+                    <Input id={`box-std-setup-${box.key}`} label="Standard Setup Minutes" type="number" min="0" step="0.01" placeholder="e.g. 30" value={box.standardSetupMinutes} onChange={(e) => updateBox(box.key, 'standardSetupMinutes', e.target.value)} />
+                    <Input id={`box-std-cycle-${box.key}`} label="Standard Cycle Minutes / Unit" type="number" min="0" step="0.01" placeholder="e.g. 2" value={box.standardCycleMinutes} onChange={(e) => updateBox(box.key, 'standardCycleMinutes', e.target.value)} />
                     <Input id={`box-notes-${box.key}`} label="Notes" placeholder="Any additional notes" value={box.notes} onChange={(e) => updateBox(box.key, 'notes', e.target.value)} />
 
                     <div className="col-span-2 flex items-center gap-3 py-1">

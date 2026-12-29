@@ -1332,6 +1332,8 @@ export interface ProcessDetail {
   drawingFiles?: { name: string | null; url: string }[] | null
   setupTime: string | null
   machineTime: string | null
+  standardSetupMinutes?: number | string | null
+  standardCycleMinutes?: number | string | null
   isFinalInspection?: boolean
   createdAt: string
   updatedAt: string
@@ -1468,6 +1470,10 @@ export interface PurchaseInwardLine {
   returnDenote?: string | null
   returnedAt?: string | null
   heatCode?: string | null
+  certificateNo?: string | null
+  certificateEntries?: string[] | null
+  certificateUrl?: string | null
+  certificateFileName?: string | null
   createdAt?: string
   updatedAt?: string
 }
@@ -1965,6 +1971,8 @@ export interface RouteCardLine {
   toolIds: string[] | null
   setupTime: string | null
   machineTime: string | null
+  standardSetupMinutes?: number | string | null
+  standardCycleMinutes?: number | string | null
   ncProgram: string | null
   operationImages: string[] | null
   status: string
@@ -2129,6 +2137,9 @@ export interface LogEntry {
   operationDetail: string | null
   machine: string | null
   operatorName: string
+  operatorUserId?: string | null
+  routeCardLineId?: string | null
+  durationMinutes?: number | null
   startTime: string | null
   endTime: string | null
   quantityProduced: number
@@ -2154,6 +2165,250 @@ export interface FixtureDetail {
   remarks: string | null
   createdAt: string
   updatedAt: string
+}
+
+export interface Shift {
+  id: string
+  name: string
+  description: string | null
+  startDate: string
+  startTime: string
+  endDate: string
+  endTime: string
+  totalWorkingMinutes: number
+  totalWorkingHours: number
+  weeklyOffDays: number[]
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ShiftInput {
+  name: string
+  description?: string | null
+  startDate: string
+  startTime: string
+  endDate: string
+  endTime: string
+  weeklyOffDays?: number[]
+  isActive?: boolean
+}
+
+export interface AssignableUser {
+  id: string
+  name: string
+  email: string
+  employeeCode: string | null
+  isActive: boolean
+  role: { id: string; name: string; slug: string } | null
+  department: { id: string; name: string; slug: string } | null
+}
+
+export interface AssignedShiftSummary {
+  id: string
+  name: string
+  startDate: string
+  startTime: string
+  endDate: string
+  endTime: string
+  isActive: boolean
+}
+
+export type ShiftScheduleStatus = 'Upcoming' | 'Active' | 'Completed' | 'Cancelled'
+export type ShiftScheduleSource = 'PERMANENT' | 'ROTATION' | 'SWAP'
+
+export interface CurrentShiftAssignment {
+  id: string
+  userId: string
+  shiftId: string
+  effectiveFrom: string
+  effectiveTo?: string | null
+  createdAt: string
+  shift: AssignedShiftSummary | null
+  originalShiftId?: string | null
+  originalShift?: AssignedShiftSummary | null
+  source?: ShiftScheduleSource
+  scheduleId?: string | null
+  scheduleType?: ShiftScheduleSource | null
+  remarks?: string | null
+  counterpartUserId?: string | null
+}
+
+export interface CurrentShiftAssignmentsResponse {
+  asOf: string
+  assignments: CurrentShiftAssignment[]
+  upcomingAssignments: CurrentShiftAssignment[]
+}
+
+export interface ShiftAssignmentInput {
+  userIds: string[]
+  shiftId: string
+  effectiveFrom: string
+}
+
+export interface AssignShiftResult {
+  count: number
+  userIds: string[]
+  shiftId: string
+  effectiveFrom: string
+  shift: { id: string; name: string; isActive: boolean }
+}
+
+export interface ShiftAssignmentHistoryEntry {
+  id: string
+  type: ShiftScheduleSource
+  status: ShiftScheduleStatus | null
+  fromDate: string
+  toDate: string | null
+  shiftId: string
+  shift: AssignedShiftSummary | null
+  fromShiftId: string | null
+  fromShift: AssignedShiftSummary | null
+  remarks: string | null
+  createdAt: string
+  createdBy: string | null
+  cancelledAt: string | null
+  counterpart: AssignableUser | null
+}
+
+export interface ShiftRotationGroup {
+  shiftId: string
+  shift: AssignedShiftSummary
+  count: number
+  employeeIds: string[]
+}
+
+export interface ShiftRotationGroupsResponse {
+  asOf: string
+  totalEmployees: number
+  groups: ShiftRotationGroup[]
+  unassignedCount: number
+}
+
+export interface ShiftRotationEmployee extends AssignableUser {
+  currentShift: AssignedShiftSummary | null
+  source?: ShiftScheduleSource
+  effectiveFrom?: string | null
+  isUpcoming?: boolean
+}
+
+export interface ShiftRotation {
+  id: string
+  type: 'ROTATION'
+  status: ShiftScheduleStatus
+  fromShiftId: string
+  toShiftId: string
+  fromShift: AssignedShiftSummary | null
+  toShift: AssignedShiftSummary | null
+  fromDate: string
+  toDate: string
+  remarks: string | null
+  createdBy: string | null
+  cancelledAt: string | null
+  cancelledBy: string | null
+  createdAt: string
+  updatedAt: string
+  employeeIds: string[]
+  employees: AssignableUser[]
+  employeeCount: number
+}
+
+export interface ShiftRotationInput {
+  fromShiftId: string
+  toShiftId: string
+  userIds: string[]
+  fromDate: string
+  toDate: string
+  remarks?: string | null
+}
+
+export interface ShiftSwapEmployeeOption extends AssignableUser {
+  currentShift: AssignedShiftSummary | null
+  effectiveShiftId: string | null
+  source: ShiftScheduleSource | null
+}
+
+export interface ShiftSwap {
+  id: string
+  type: 'SWAP'
+  status: ShiftScheduleStatus
+  fromDate: string
+  toDate: string
+  reason: string | null
+  user1Id: string
+  user2Id: string
+  user1: AssignableUser
+  user2: AssignableUser
+  user1ShiftId: string
+  user2ShiftId: string
+  user1Shift: AssignedShiftSummary | null
+  user2Shift: AssignedShiftSummary | null
+  createdBy: string | null
+  cancelledAt: string | null
+  cancelledBy: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ShiftSwapInput {
+  user1Id: string
+  user2Id: string
+  fromDate: string
+  toDate: string
+  reason?: string | null
+}
+
+export interface Holiday {
+  id: string
+  name: string
+  date: string
+  year: number
+  createdBy: string | null
+  updatedBy: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface HolidayInput {
+  name: string
+  date: string
+}
+
+export interface HolidayYearMetadata {
+  today: string
+  currentYear: number
+  nextYear: number
+  nextYearWindowOpen: boolean
+  nextYearWindowStart: string
+  nextYearWindowEnd: string
+  editableYears: number[]
+  years: number[]
+  yearCounts: Record<string, number>
+}
+
+export interface HolidayCalendarResponse {
+  year: number
+  holidays: Holiday[]
+}
+
+export interface HolidayBulkInput {
+  year?: number
+  holidays: HolidayInput[]
+}
+
+export interface HolidayBulkSkippedRow {
+  name: string
+  date: string
+  reason: string
+}
+
+export interface HolidayBulkResult {
+  year: number
+  created: Holiday[]
+  createdCount: number
+  skipped: HolidayBulkSkippedRow[]
+  skippedCount: number
+  totalRows: number
 }
 
 export interface Tool {
@@ -2632,9 +2887,16 @@ export interface FAIIndexPart {
   indexNo: number | null
   partNumber: string | null
   partName: string | null
+  partType?: string | null
   serialNumber: string | null
   fairIdentifier: string | null
   comments: string | null
+  orderNo?: string | null
+  supplierName?: string | null
+  subAssemblyCode?: string | null
+  subAssemblyName?: string | null
+  dcReference?: string | null
+  dcDate?: string | null
 }
 
 export interface FAIMaterialProcess {
@@ -2645,7 +2907,13 @@ export interface FAIMaterialProcess {
   supplierName: string | null
   supplierCode: string | null
   certOfConformanceNo: string | null
+  customerApprovalVerification?: string | null
+  certificateEntries?: string[] | null
   functionalTestReq: boolean | null
+  certificateUrl?: string | null
+  certificateFileName?: string | null
+  sourceType?: string | null
+  sourceKey?: string | null
 }
 
 export interface FAILine {
@@ -2660,6 +2928,10 @@ export interface FAILine {
   actualData: string | null
   result: string | null
   inspectionMethod: string | null
+  designedQualifiedTooling?: string | null
+  nonconformanceNumber?: string | null
+  inventoryNumber?: string | null
+  inspectorIdentification?: string | null
 }
 
 export interface FAIReport {
@@ -2678,7 +2950,13 @@ export interface FAIReport {
   manufacturingOrg: string | null
   poNumber: string | null
   detailAssyFai: string | null
+  fullPartialFai: string | null
   materialType: string | null
+  manufacturingProcessReference: string | null
+  supplierCode: string | null
+  baselinePartNumber: string | null
+  documentedNonconformance: boolean | null
+  comments: string | null
   customerName: string | null
   reasonForFai: string | null
   programProject: string | null
@@ -2955,8 +3233,32 @@ export interface ProductionStats {
     }
     machineHours: {
       totalHours: number
+      assignedHours: number
+      unassignedHours: number
       machineCount: number
       byMachine: { machine: string; hours: number }[]
+    }
+    machineProductivity: {
+      activeMachineCount: number
+      averageHoursPerMachine: number
+      averageProductionPerMachine: number
+      productionPerHour: number | null
+      assignedHours: number
+      assignedProduced: number
+      unassignedHours: number
+      unassignedLogCount: number
+      unassignedProduced: number
+      byMachine: {
+        machine: string
+        logCount: number
+        hours: number
+        produced: number
+        accepted: number
+        rejected: number
+        unitsPerHour: number | null
+        acceptedPerHour: number | null
+        hoursSharePercent: number
+      }[]
     }
     productionCount: {
       produced: number
@@ -3780,5 +4082,189 @@ export interface DepartmentOverviewResponse {
   unassigned: {
     production: DepartmentOverviewProductionSummary
     engineering: DepartmentOverviewEngineeringSummary
+  }
+}
+
+
+export type ManpowerCoverage = 'full' | 'partial' | 'none'
+
+export interface ManpowerOperator {
+  operatorUserId: string | null
+  operatorName: string
+  linked: boolean
+  actualMinutes: number
+  coveredActualMinutes: number
+  allocatedStandardMinutes: number | null
+  provisional: boolean
+  logCount: number
+}
+
+export interface ManpowerOperation {
+  routeCardLineId: string
+  sequenceNo: number
+  operationDetail: string
+  standardSetupMinutes: number | null
+  standardCycleMinutes: number | null
+  standardAvailable: boolean
+  goodQty: number
+  actualMinutes: number
+  coveredActualMinutes: number
+  earnedStandardMinutes: number | null
+  standardMinutes: number | null
+  efficiencyPercent: number | null
+  provisional: boolean
+  coverage: ManpowerCoverage
+  coverageLabel: string
+  logCount: number
+  operators: ManpowerOperator[]
+}
+
+export interface ManpowerRouteCard {
+  routeCardId: string
+  routeCardNo: string
+  productId: string | null
+  partNumberName: string | null
+  workOrderId?: string | null
+  workOrderNo?: string | null
+  missingRouteCard: boolean
+  actualMinutes: number
+  coveredActualMinutes: number
+  unlinkedActualMinutes: number
+  earnedStandardMinutes: number | null
+  standardMinutes: number | null
+  efficiencyPercent: number | null
+  provisional: boolean
+  logCount: number
+  coverage: ManpowerCoverage
+  coverageLabel: string
+  operations: ManpowerOperation[]
+  unlinkedOperators: ManpowerOperator[]
+  batchKey?: string
+  batchNumber?: string
+}
+
+export interface ManpowerBatch {
+  id: string | null
+  batchNumber: string
+  cards: ManpowerRouteCard[]
+  actualMinutes: number
+  coveredActualMinutes: number
+  earnedStandardMinutes: number | null
+  standardMinutes: number | null
+  efficiencyPercent: number | null
+  provisional: boolean
+  logCount: number
+  routeCardCount: number
+  coverage: ManpowerCoverage
+  coverageLabel: string
+}
+
+export interface ManpowerWorkOrder {
+  id: string
+  workOrderId: string | null
+  workOrderNo: string
+  workOrderBatchNumber: string | null
+  customerOrderNo: string | null
+  partNumberName: string | null
+  quantity: number | null
+  batches: ManpowerBatch[]
+  routeCardCount: number
+  batchCount: number
+  logCount: number
+  actualMinutes: number
+  coveredActualMinutes: number
+  earnedStandardMinutes: number | null
+  standardMinutes: number | null
+  efficiencyPercent: number | null
+  provisional: boolean
+  coverage: ManpowerCoverage
+  coverageLabel: string
+  lastWorkDate: string | null
+  operatorCount: number
+  routeCardNos: string[]
+  batchNumbers?: string[]
+}
+
+export interface ManpowerSummary {
+  hasData: boolean
+  workOrderCount: number
+  routeCardCount: number
+  batchCount: number
+  operatorCount: number
+  activeOperatorCount: number
+  actualMinutes: number
+  coveredActualMinutes: number
+  standardMinutes: number | null
+  earnedStandardMinutes: number | null
+  efficiencyPercent: number | null
+  actualHours: number
+  coveredActualHours: number
+  earnedStandardHours: number | null
+  provisional: boolean
+  coverage: ManpowerCoverage
+  coverageLabel: string
+  statusCounts: { covered: number; partial: number; missing: number }
+  workOrderStatus: { covered: number; partial: number; missing: number }
+}
+
+export interface ManpowerSummaryResponse {
+  generatedAt: string
+  filters: { from: string | null; to: string | null }
+  summary: ManpowerSummary
+}
+
+export interface ManpowerPersonRow {
+  id: string
+  operatorUserId: string | null
+  operatorName: string
+  linked: boolean
+  unlinked: boolean
+  actualMinutes: number
+  coveredActualMinutes: number
+  standardMinutes: number | null
+  allocatedStandardMinutes: number | null
+  efficiencyPercent: number | null
+  provisional: boolean
+  coverage: ManpowerCoverage
+  coverageLabel: string
+  logCount: number
+  workOrderCount: number
+  workOrderIds: string[]
+  workOrderNos: string[]
+  routeCardNos: string[]
+  operationCount: number
+}
+
+export interface ManpowerPersonSummary {
+  peopleCount: number
+  actualMinutes: number
+  coveredActualMinutes: number
+  standardMinutes: number | null
+  efficiencyPercent: number | null
+  provisional: boolean
+  unlinkedCount: number
+}
+
+export interface ManpowerWorkOrdersResponse {
+  success: boolean
+  message: string
+  data: ManpowerWorkOrder[]
+  meta: {
+    total: number
+    page: number
+    limit: number
+    summary: ManpowerSummary
+  }
+}
+
+export interface ManpowerPeopleResponse {
+  success: boolean
+  message: string
+  data: ManpowerPersonRow[]
+  meta: {
+    total: number
+    page: number
+    limit: number
+    summary: ManpowerPersonSummary
   }
 }

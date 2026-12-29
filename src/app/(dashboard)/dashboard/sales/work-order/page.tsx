@@ -210,6 +210,8 @@ export default function WorkOrderPage() {
         alternateMachines: null,
         setupTime: process.setupTime || null,
         machineTime: process.machineTime || null,
+        standardSetupMinutes: process.standardSetupMinutes == null ? null : Number(process.standardSetupMinutes),
+        standardCycleMinutes: process.standardCycleMinutes == null ? null : Number(process.standardCycleMinutes),
         ncProgram: process.ncProgram || null,
         operationImages: process.operationImages || null,
         status: 'Pending',

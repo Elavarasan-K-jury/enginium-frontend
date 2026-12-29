@@ -634,14 +634,42 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
                                       <td className="px-3 py-2 text-text-muted">{item.processSheetRevision || '-'}</td>
                                       <td className="px-3 py-2">
                                         {item.drawingFileUrl ? (
-                                          <a href={resolveFileUrl(item.drawingFileUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline" title={item.drawingFileName || 'Open drawing'}><FileText className="w-3.5 h-3.5" />{item.drawingFileName || 'Open'}</a>
+                                          <div className="flex flex-col gap-1">
+                                            <a
+                                              href={resolveFileUrl(item.drawingFileUrl)}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              title={item.drawingFileName || 'Open drawing'}
+                                              className="inline-flex max-w-[180px] items-center gap-1 text-primary hover:underline"
+                                              onClick={(e) => e.stopPropagation()}
+                                            >
+                                              <FileText className="w-3.5 h-3.5 shrink-0" />
+                                              <span className="truncate">{item.drawingFileName || 'Open'}</span>
+                                            </a>
+                                          </div>
                                         ) : <span className="text-text-muted">-</span>}
                                       </td>
                                       <td className="px-3 py-2">
                                         {processSheetFilesFrom(item).length > 0 ? (
-                                          <button onClick={() => openView(item)} className="inline-flex items-center gap-1 text-primary hover:underline" title="View process sheets">
-                                            <FileText className="w-3.5 h-3.5" />{processSheetFilesFrom(item).length} file{processSheetFilesFrom(item).length === 1 ? '' : 's'}
-                                          </button>
+                                          <div className="flex flex-col gap-1">
+                                            {processSheetFilesFrom(item).map((file, index) => {
+                                              const fileName = file.name || `Process Sheet ${index + 1}`
+                                              return (
+                                                <a
+                                                  key={`${file.url}-${index}`}
+                                                  href={resolveFileUrl(file.url)}
+                                                  target="_blank"
+                                                  rel="noreferrer"
+                                                  title={fileName}
+                                                  className="inline-flex max-w-[180px] items-center gap-1 text-primary hover:underline"
+                                                  onClick={(e) => e.stopPropagation()}
+                                                >
+                                                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                                                  <span className="truncate">{fileName}</span>
+                                                </a>
+                                              )
+                                            })}
+                                          </div>
                                         ) : <span className="text-text-muted">-</span>}
                                       </td>
                                       <td className="px-3 py-2">

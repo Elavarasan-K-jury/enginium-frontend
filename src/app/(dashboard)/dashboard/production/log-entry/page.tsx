@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -16,7 +17,7 @@ import { getProductionBatches, getRouteCards, getMaterialRequirements, withPicke
 import { Eye, Plus, Trash2, ClipboardCheck, ShieldCheck, AlertTriangle } from 'lucide-react'
 import { inDateRange } from '@/lib/utils'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
-import type { LogEntry, ProductionBatch, RouteCard, MaterialRequirement } from '@/types'
+import type { LogEntry, ProductionBatch, RouteCard, RouteCardLine, MaterialRequirement } from '@/types'
 import { Pagination } from '@/components/ui/Pagination'
 import { toast } from '@/components/ui/Toast'
 import { useVisiblePolling } from '@/hooks/useVisiblePolling'
@@ -33,7 +34,7 @@ function errorMessage(err: unknown, fallback: string) {
 }
 
 interface FormData {
-  logNo: string; date: string; endDate: string; routeCardNo: string; operationDetail: string
+  logNo: string; date: string; endDate: string; routeCardNo: string; routeCardLineId: string; operationDetail: string
   machine: string; operatorName: string; startTime: string; endTime: string
   quantityProduced: number | null
   acceptableQty: number | null; rejectedQty: number | null; rejectionReason: string; remarks: string
@@ -46,6 +47,13 @@ const todayStr = () => {
 }
 const fmtDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }) : '-')
 const fmtTime = (d: string | null | undefined) => (d ? new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '')
+
+const logMatchesLine = (log: LogEntry, routeCardNo: string, line: RouteCardLine, lines: RouteCardLine[]) => {
+  if (log.routeCardNo !== routeCardNo) return false
+  if (log.routeCardLineId) return log.routeCardLineId === line.id
+  const sameName = lines.filter((l) => l.operationDetail === line.operationDetail)
+  return sameName.length === 1 && log.operationDetail === line.operationDetail
+}
 
 const shiftRange = (sd?: string | null, st?: string | null, ed?: string | null, et?: string | null) => {
   const start = sd && st ? `${fmtDate(sd)} ${st}` : sd ? fmtDate(sd) : st || null
@@ -96,9 +104,11 @@ export default function LogEntryPage() {
     getRouteCards({ limit: '500', refresh }).then((res) => setRouteCards(Array.isArray(res.data) ? res.data : [])).catch(() => {})
   }, 20000)
 
+  const searchParams = useSearchParams()
   const [search, setSearch] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+  const [dateFrom, setDateFrom] = useState(() => searchParams.get('from') || '')
+  const [dateTo, setDateTo] = useState(() => searchParams.get('to') || '')
+  const [machineFilter, setMachineFilter] = useState(() => searchParams.get('machine') || '')
   const [qaFilter, setQaFilter] = useState('')
   const [taskStatusFilter, setTaskStatusFilter] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -106,7 +116,7 @@ export default function LogEntryPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [viewId, setViewId] = useState<string | null>(null)
   const [form, setForm] = useState<FormData>({
-    logNo: '', date: todayStr(), endDate: '', routeCardNo: '', operationDetail: '',
+    logNo: '', date: todayStr(), endDate: '', routeCardNo: '', routeCardLineId: '', operationDetail: '',
     machine: '', operatorName: '', startTime: '', endTime: '',
     quantityProduced: null, acceptableQty: null, rejectedQty: null, rejectionReason: '', remarks: '',
   })
@@ -144,43 +154,83 @@ export default function LogEntryPage() {
 
   const opOptions = useMemo(() => {
     if (!selectedRouteCard) return []
-    const seen = new Set<string>()
-    return (selectedRouteCard.lines || [])
-      .filter((l) => { if (seen.has(l.operationDetail)) return false; seen.add(l.operationDetail); return true })
-      .map((l) => ({ value: l.operationDetail, label: `${l.operationDetail}${l.machineAssigned ? ` | ${l.machineAssigned}` : ''}` }))
+    const lines = selectedRouteCard.lines || []
+    return lines.map((l) => {
+      const duplicateName = lines.filter((x) => x.operationDetail === l.operationDetail).length > 1
+      return {
+        value: l.id,
+        label: `${l.operationDetail}${duplicateName ? ` (#${l.sequenceNo})` : ''}${l.machineAssigned ? ` | ${l.machineAssigned}` : ''}`,
+      }
+    })
   }, [selectedRouteCard])
 
-  const history = useMemo(
-    () => logEntries
-      .filter((e) => e.routeCardNo === form.routeCardNo && e.operationDetail === form.operationDetail)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    [logEntries, form.routeCardNo, form.operationDetail],
+  const selectedLine = useMemo(
+    () => (selectedRouteCard?.lines || []).find((l) => l.id === form.routeCardLineId) || null,
+    [selectedRouteCard, form.routeCardLineId],
   )
+
+  const history = useMemo(() => {
+    if (!selectedRouteCard || !selectedLine) return []
+    const lines = selectedRouteCard.lines || []
+    return logEntries
+      .filter((e) => logMatchesLine(e, form.routeCardNo, selectedLine, lines))
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+  }, [logEntries, form.routeCardNo, selectedRouteCard, selectedLine])
   const producedSoFar = history.reduce((acc, e) => acc + (e.quantityProduced || 0), 0)
   const remaining = targetQty != null ? Math.max(targetQty - producedSoFar, 0) : null
 
   const finalQaPending = useMemo(() => {
-    if (!selectedRouteCard || !form.operationDetail) return [] as string[]
+    if (!selectedRouteCard || !selectedLine) return [] as string[]
     const lines = selectedRouteCard.lines || []
     const finalLine = lines.find((l) => l.isFinalInspection === true)
-    if (!finalLine || form.operationDetail !== finalLine.operationDetail) return []
+    if (!finalLine || selectedLine.id !== finalLine.id) return []
     return lines
-      .filter((l) => l !== finalLine && !logEntries.some((e) => e.routeCardNo === form.routeCardNo && e.operationDetail === l.operationDetail && (e.qaBy || '').trim()))
+      .filter((l) => l.id !== finalLine.id && !logEntries.some((e) => logMatchesLine(e, form.routeCardNo, l, lines) && (e.qaBy || '').trim()))
       .map((l) => l.operationDetail || `#${l.sequenceNo}`)
-  }, [selectedRouteCard, form.operationDetail, form.routeCardNo, logEntries])
+  }, [selectedRouteCard, selectedLine, form.routeCardNo, logEntries])
+
+  const durationPreview = useMemo(() => {
+    if (!form.date || !form.startTime || !form.endTime) return null
+    const startMs = new Date(`${form.date}T${form.startTime}:00`).getTime()
+    const endMs = new Date(`${form.endDate || form.date}T${form.endTime}:00`).getTime()
+    if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) return null
+    const minutes = Math.round((endMs - startMs) / 60000)
+    const h = Math.floor(minutes / 60)
+    const r = minutes % 60
+    const label = h === 0 ? `${r}m` : r === 0 ? `${h}h` : `${h}h ${r}m`
+    return { minutes, label }
+  }, [form.date, form.startTime, form.endDate, form.endTime])
 
   const taskStatusFor = (item: LogEntry) => {
     const rc = routeCards.find((r) => r.routeCardNo === item.routeCardNo)
     return progressLineFor(rc, item.operationDetail)?.taskStatus || 'Pending'
   }
 
+  const machineOptions = useMemo(() => {
+    const names = new Map<string, string>()
+    for (const entry of logEntries) {
+      const name = (entry.machine || '').trim().replace(/\s+/g, ' ')
+      if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name)
+    }
+    const selected = machineFilter.trim().replace(/\s+/g, ' ')
+    if (selected && !names.has(selected.toLowerCase())) names.set(selected.toLowerCase(), selected)
+    return [
+      { value: '', label: 'All machines' },
+      ...[...names.values()]
+        .sort((a, b) => a.localeCompare(b))
+        .map((name) => ({ value: name, label: name })),
+    ]
+  }, [logEntries, machineFilter])
+
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
+    const machine = machineFilter.trim().replace(/\s+/g, ' ').toLowerCase()
     return logEntries.filter(
       (e) => {
         const rc = routeCards.find((r) => r.routeCardNo === e.routeCardNo)
         const taskStatus = progressLineFor(rc, e.operationDetail)?.taskStatus || 'Pending'
         return inDateRange(e.date, dateFrom, dateTo) &&
+          (!machine || (e.machine || '').trim().replace(/\s+/g, ' ').toLowerCase() === machine) &&
           (!qaFilter || (qaFilter === 'done' ? !!e.qaBy : !e.qaBy)) &&
           (!taskStatusFilter || taskStatus === taskStatusFilter) &&
           (!q ||
@@ -191,14 +241,14 @@ export default function LogEntryPage() {
             (e.machine || '').toLowerCase().includes(q))
       }
     )
-  }, [logEntries, routeCards, search, dateFrom, dateTo, qaFilter, taskStatusFilter])
+  }, [logEntries, routeCards, search, dateFrom, dateTo, machineFilter, qaFilter, taskStatusFilter])
 
   const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)))
   const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   function openCreate() {
     setForm({
-      logNo: genLogNo(), date: todayStr(), endDate: todayStr(), routeCardNo: '', operationDetail: '',
+      logNo: genLogNo(), date: todayStr(), endDate: todayStr(), routeCardNo: '', routeCardLineId: '', operationDetail: '',
       machine: '', operatorName: userName, startTime: '', endTime: '',
       quantityProduced: null, acceptableQty: null, rejectedQty: null, rejectionReason: '', remarks: '',
     })
@@ -212,6 +262,7 @@ export default function LogEntryPage() {
     setForm({
       logNo: item.logNo, date: item.date || '', endDate: item.endDate || '',
       routeCardNo: item.routeCardNo,
+      routeCardLineId: item.routeCardLineId || '',
       operationDetail: item.operationDetail || '', machine: item.machine || '',
       operatorName: item.operatorName || '', startTime: item.startTime || '',
       endTime: item.endTime || '', quantityProduced: item.quantityProduced,
@@ -228,6 +279,7 @@ export default function LogEntryPage() {
     setForm({
       logNo: item.logNo, date: item.date || '', endDate: item.endDate || '',
       routeCardNo: item.routeCardNo,
+      routeCardLineId: item.routeCardLineId || '',
       operationDetail: item.operationDetail || '', machine: item.machine || '',
       operatorName: item.operatorName || '', startTime: item.startTime || '',
       endTime: item.endTime || '', quantityProduced: item.quantityProduced,
@@ -241,7 +293,7 @@ export default function LogEntryPage() {
   }
 
   function handleRouteCardChange(val: string) {
-    setForm((prev) => ({ ...prev, routeCardNo: val, operationDetail: '', machine: '' }))
+    setForm((prev) => ({ ...prev, routeCardNo: val, routeCardLineId: '', operationDetail: '', machine: '' }))
     setErrors((prev) => { const n = { ...prev }; delete n.routeCardNo; delete n.operationDetail; return n })
     const rc = routeCards.find((r) => r.routeCardNo === val)
     if (rc) {
@@ -259,32 +311,32 @@ export default function LogEntryPage() {
     }
   }
 
-  function handleOperationChange(val: string) {
-    const line = (selectedRouteCard?.lines || []).find((l) => l.operationDetail === val)
+  function handleOperationChange(lineId: string) {
+    const line = (selectedRouteCard?.lines || []).find((l) => l.id === lineId)
     let machine = line?.machineAssigned || ''
-    if (!machine && selectedRouteCard) {
-      const mapping = processMachineMappings.find((m) => m.operationDetail === val && m.productId === selectedRouteCard.productId)
+    if (!machine && selectedRouteCard && line) {
+      const mapping = processMachineMappings.find((m) => m.operationDetail === line.operationDetail && m.productId === selectedRouteCard.productId)
       machine = mapping?.machineName || ''
     }
-    setForm((prev) => ({ ...prev, operationDetail: val, machine }))
+    setForm((prev) => ({ ...prev, routeCardLineId: lineId, operationDetail: line?.operationDetail || '', machine }))
     setErrors((prev) => { const n = { ...prev }; delete n.operationDetail; return n })
   }
 
   function validate(): Errors {
     const e: Errors = {}
     if (!form.routeCardNo.trim()) e.routeCardNo = 'Select a Route Card'
-    if (!form.operationDetail.trim()) e.operationDetail = 'Select the operation being produced'
+    if (!form.routeCardLineId || !form.operationDetail.trim()) e.operationDetail = 'Select the operation being produced'
     if (form.quantityProduced == null || form.quantityProduced <= 0) {
       e.quantityProduced = 'Quantity produced is required and must be more than 0'
     } else if (remaining != null && form.quantityProduced > remaining) {
       e.quantityProduced = `Quantity produced (${form.quantityProduced}) exceeds the remaining batch target for this operation (${remaining}). Max ${remaining} allowed.`
     }
-    if (form.routeCardNo.trim() && form.operationDetail.trim() && selectedRouteCard) {
+    if (form.routeCardNo.trim() && selectedRouteCard && selectedLine) {
       const lines = selectedRouteCard.lines || []
       const finalLine = lines.find((l) => l.isFinalInspection === true)
-      if (finalLine && form.operationDetail === finalLine.operationDetail) {
+      if (finalLine && selectedLine.id === finalLine.id) {
         const missing = lines.filter(
-          (l) => l !== finalLine && !logEntries.some((e) => e.routeCardNo === form.routeCardNo && e.operationDetail === l.operationDetail && (e.qaBy || '').trim())
+          (l) => l.id !== finalLine.id && !logEntries.some((e) => logMatchesLine(e, form.routeCardNo, l, lines) && (e.qaBy || '').trim())
         )
         if (missing.length > 0) {
           const names = missing.map((l) => `"${l.operationDetail || `#${l.sequenceNo}`}"`).join(', ')
@@ -298,10 +350,13 @@ export default function LogEntryPage() {
     if (form.startTime && form.endTime && form.date) {
       const startDt = `${form.date}T${form.startTime}:00`
       const endDt = `${form.endDate || form.date}T${form.endTime}:00`
-      if (new Date(endDt).getTime() <= new Date(startDt).getTime()) {
+      const diffMinutes = (new Date(endDt).getTime() - new Date(startDt).getTime()) / 60000
+      if (diffMinutes <= 0) {
         e.endTime = form.endDate
           ? 'End date/time must be after start date/time'
           : 'End date/time must be after start date/time. Did the shift cross midnight? Set the End Date (next day).'
+      } else if (diffMinutes > 24 * 60) {
+        e.endTime = 'Shift duration cannot exceed 24 hours'
       }
     }
     if (form.routeCardNo.trim() && selectedRouteCard) {
@@ -369,6 +424,7 @@ export default function LogEntryPage() {
         date: form.date,
         endDate: form.endDate || null,
         routeCardNo: form.routeCardNo,
+        routeCardLineId: form.routeCardLineId || null,
         operationDetail: form.operationDetail,
         machine: form.machine || null,
         operatorName: userName || form.operatorName,
@@ -435,9 +491,14 @@ export default function LogEntryPage() {
             dateTo={dateTo}
             onDateFromChange={setDateFrom}
             onDateToChange={setDateTo}
-            onReset={() => { setSearch(''); setDateFrom(''); setDateTo(''); setQaFilter(''); setTaskStatusFilter(''); setPage(1) }}
+            onReset={() => { setSearch(''); setDateFrom(''); setDateTo(''); setMachineFilter(''); setQaFilter(''); setTaskStatusFilter(''); setPage(1) }}
+            hasActiveFilters={!!machineFilter}
             count={filtered.length}
           >
+            <div>
+              <label className="block text-[11px] font-medium text-text-muted mb-1">Machine</label>
+              <Select className="w-44" options={machineOptions} value={machineFilter} onChange={(e) => { setMachineFilter(e.target.value); setPage(1) }} />
+            </div>
             <div>
               <label className="block text-[11px] font-medium text-text-muted mb-1">QA Status</label>
               <Select className="w-40" options={[{ value: '', label: 'All' }, { value: 'pending', label: 'QA Pending' }, { value: 'done', label: 'QA Done' }]} value={qaFilter} onChange={(e) => { setQaFilter(e.target.value); setPage(1) }} />
@@ -449,7 +510,7 @@ export default function LogEntryPage() {
           </FilterBar>
 
           {filtered.length === 0 ? (
-            <p className="text-xs text-text-muted py-4 text-center">{search ? 'No matching log entries found' : 'No records yet. Click "Create New" to add a log entry.'}</p>
+            <p className="text-xs text-text-muted py-4 text-center">{search || dateFrom || dateTo || machineFilter || qaFilter || taskStatusFilter ? 'No matching log entries found' : 'No records yet. Click "Create New" to add a log entry.'}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
@@ -591,7 +652,12 @@ export default function LogEntryPage() {
               })()}
               {opOptions.length > 0 && (
                 <div className="col-span-2">
-                  <Select label="Operation Detail *" placeholder="Select the process for this route card..." options={opOptions} value={form.operationDetail} onChange={(e) => handleOperationChange(e.target.value)} error={errors.operationDetail} />
+                  <Select id="leOperation" label="Operation (Route Card Line) *" placeholder="Select the process for this route card..." options={opOptions} value={form.routeCardLineId} onChange={(e) => handleOperationChange(e.target.value)} error={errors.operationDetail} />
+                  {selectedLine && (selectedLine.standardSetupMinutes != null || selectedLine.standardCycleMinutes != null) && (
+                    <p className="text-[11px] text-text-muted mt-1">
+                      Standard: setup {selectedLine.standardSetupMinutes ?? 0} min + cycle {selectedLine.standardCycleMinutes ?? 0} min per unit
+                    </p>
+                  )}
                 </div>
               )}
               {selectedRouteCard && opOptions.length === 0 && (
@@ -611,6 +677,17 @@ export default function LogEntryPage() {
               <Input id="leStart" label="Start Time *" type="time" value={form.startTime} onChange={(e) => setVal('startTime', e.target.value)} error={errors.startTime} />
               <Input id="leEndDate" label="End Date" type="date" value={form.endDate} onChange={(e) => setVal('endDate', e.target.value)} />
               <Input id="leEnd" label="End Time *" type="time" value={form.endTime} onChange={(e) => setVal('endTime', e.target.value)} error={errors.endTime} />
+              <div className="col-span-2">
+                <label className="block text-sm font-medium text-text-primary mb-1">Duration (auto-calculated)</label>
+                <input
+                  value={durationPreview ? `${durationPreview.label} (${durationPreview.minutes} min)` : 'Set a valid start date/time and end date/time'}
+                  disabled
+                  className={`w-full rounded-lg border bg-surface px-3 py-2 text-sm ${durationPreview && durationPreview.minutes > 24 * 60 ? 'border-error text-error' : 'border-border text-text-muted'}`}
+                />
+                {durationPreview && durationPreview.minutes > 24 * 60 && (
+                  <p className="text-[11px] text-error mt-1">Shift duration cannot exceed 24 hours.</p>
+                )}
+              </div>
               <div className="col-span-2">
                 <label className="block text-sm font-medium text-text-primary mb-1">Machine</label>
                 <input value={form.machine || 'Not assigned'} disabled className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-muted" />

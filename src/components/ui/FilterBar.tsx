@@ -11,6 +11,7 @@ interface FilterBarProps {
   onDateFromChange?: (v: string) => void
   onDateToChange?: (v: string) => void
   onReset?: () => void
+  hasActiveFilters?: boolean
   count?: number
   countLabel?: string
   children?: React.ReactNode
@@ -23,13 +24,13 @@ export function FilterBar({
   searchPlaceholder = 'Search...',
   searchValue, onSearchChange,
   dateFrom = '', dateTo = '', onDateFromChange, onDateToChange,
-  onReset, count, countLabel = 'record', children,
+  onReset, hasActiveFilters = false, count, countLabel = 'record', children,
 }: FilterBarProps) {
   const showDates = !!onDateFromChange && !!onDateToChange
   const safeSearch = searchValue ?? ''
   const safeDateFrom = dateFrom ?? ''
   const safeDateTo = dateTo ?? ''
-  const hasFilters = safeSearch.trim() !== '' || safeDateFrom !== '' || safeDateTo !== ''
+  const hasFilters = hasActiveFilters || safeSearch.trim() !== '' || safeDateFrom !== '' || safeDateTo !== ''
 
   return (
     <div className="flex flex-wrap items-end gap-2 mb-3 p-3 rounded-lg border border-border bg-surface-muted">

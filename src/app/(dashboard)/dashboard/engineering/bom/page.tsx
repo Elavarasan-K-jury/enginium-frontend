@@ -989,18 +989,14 @@ export default function BOMPage() {
   function filterGroupSections(subs: GroupSubAssy[], direct: BOM[], query: string) {
     const q = query.toLowerCase().trim()
     if (!q) return { subs, direct, hasFilter: false }
-    const matchesLine = (item: BOM) =>
-      [item.componentPartNo, item.componentPartName, item.componentRevision, item.subAssemblyCode, item.subAssemblyName]
+    const visibleSubs = subs.filter((section) =>
+      `${section.code} ${section.name}`.toLowerCase().includes(q)
+    )
+    const visibleDirect = direct.filter((item) =>
+      [item.componentPartNo, item.componentPartName, item.componentRevision]
         .some((value) => String(value || '').toLowerCase().includes(q))
-    const visibleSubs = subs
-      .map((section) => {
-        const totalItems = section.items.length
-        const sectionMatches = `${section.code} ${section.name}`.toLowerCase().includes(q)
-        const items = sectionMatches ? section.items : section.items.filter(matchesLine)
-        return { ...section, items, totalItems }
-      })
-      .filter((section) => section.items.length > 0)
-    return { subs: visibleSubs, direct: direct.filter(matchesLine), hasFilter: true }
+    )
+    return { subs: visibleSubs, direct: visibleDirect, hasFilter: true }
   }
 
   function buildBomPrint(targetGroups: { key: string; items: BOM[] }[], scope: 'all' | 'single') {
@@ -1257,9 +1253,9 @@ ${docNoFooterHtml('engineering.bom')}</body></html>`
                                     <Input
                                       value={accordionQ}
                                       onChange={(e) => setAccordionSearch((prev) => ({ ...prev, [group.key]: e.target.value }))}
-                                      placeholder="Search raw materials in this BOM..."
+                                      placeholder="Search sub assemblies or direct raw materials..."
                                       className="h-8 pl-8 text-xs"
-                                      aria-label={`Search raw materials in ${productInfo(group.items[0]).productNo}`}
+                                      aria-label={`Search sub assemblies or direct raw materials in ${productInfo(group.items[0]).productNo}`}
                                     />
                                   </div>
                                   {accordionQ && (
@@ -1268,55 +1264,48 @@ ${docNoFooterHtml('engineering.bom')}</body></html>`
                                     </button>
                                   )}
                                   {hasAccordionSearch && (
-                                    <span className="text-[10px] text-text-muted">{visibleSubs.reduce((sum, section) => sum + section.items.length, 0) + visibleDirect.length} matching RM</span>
+                                    <span className="text-[10px] text-text-muted">{visibleSubs.length + visibleDirect.length} matching item{visibleSubs.length + visibleDirect.length === 1 ? '' : 's'}</span>
                                   )}
                                 </div>
                                 {subs.length === 0 && direct.length === 0 && (
                                   <p className="text-xs text-text-muted text-center py-2">No BOM lines.</p>
                                 )}
                                 {hasAccordionSearch && visibleSubs.length === 0 && visibleDirect.length === 0 && (
-                                  <p className="text-xs text-text-muted text-center py-2">No matching raw materials in this BOM.</p>
+                                  <p className="text-xs text-text-muted text-center py-2">No matching sub assemblies or direct raw materials in this BOM.</p>
                                 )}
 
-                                {visibleSubs.map((section) => (
-                                  <div key={section.subAssemblyId} className="rounded-lg border border-border overflow-hidden bg-surface">
-                                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-surface-muted border-b border-border">
-                                      <div className="flex items-center gap-2">
-                                        <Layers className="w-3.5 h-3.5 text-primary" />
-                                        <span className="text-xs font-semibold text-text-primary">{section.code}{section.name ? ` - ${section.name}` : ''}</span>
-                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-medium">{hasAccordionSearch && section.totalItems !== section.items.length ? `${section.items.length} of ${section.totalItems} RM` : `${section.items.length} RM`}</span>
-                                      </div>
-                                      <div className="flex items-center gap-3 text-[10px] text-text-muted">
-                                        <span>Qty / Product: <span className="font-semibold text-text-primary">{section.qtyPerProduct}</span></span>
-                                        <span className="inline-flex items-center gap-1"><Lock className="w-3 h-3" />Managed in Sub Assy</span>
-                                      </div>
+                                {visibleSubs.length > 0 && (
+                                  <div className="space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-xs font-semibold text-text-primary">Sub Assemblies</span>
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-medium">
+                                        {hasAccordionSearch && subs.length !== visibleSubs.length ? `${visibleSubs.length} of ${subs.length}` : visibleSubs.length}
+                                      </span>
                                     </div>
-                                    <table className="w-full text-xs">
-                                      <thead><tr className="border-b border-border">
-                                        <th className="px-3 py-2 text-left font-medium text-text-muted">Raw Material</th>
-                                        <th className="px-3 py-2 text-left font-medium text-text-muted">Material Revision</th>
-                                        <th className="px-3 py-2 text-right font-medium text-text-muted">Qty / Sub Assy</th>
-                                        <th className="px-3 py-2 text-right font-medium text-text-muted">Qty / Product</th>
-                                        <th className="px-3 py-2 text-left font-medium text-text-muted">Unit</th>
-                                      </tr></thead>
-                                      <tbody className="divide-y divide-border">
-                                        {section.items.map((item) => {
-                                          const total = Number(item.quantityRequired) || 0
-                                          const unitQty = section.qtyPerProduct > 0 ? total / section.qtyPerProduct : total
-                                          return (
-                                            <tr key={item.id} className="hover:bg-sidebar-hover/40">
-                                              <td className="px-3 py-2 text-text-primary font-medium">{item.componentPartNo || '-'}<span className="block text-[10px] text-text-muted font-normal">{item.componentPartName || ''}</span></td>
-                                              <td className="px-3 py-2 text-text-muted">{item.componentRevision || '-'}</td>
-                                              <td className="px-3 py-2 text-right text-text-muted">{roundQty(unitQty)}</td>
-                                              <td className="px-3 py-2 text-right text-text-primary font-medium">{roundQty(total)}</td>
-                                              <td className="px-3 py-2 text-text-muted">{item.unit || '-'}</td>
-                                            </tr>
-                                          )
-                                        })}
-                                      </tbody>
-                                    </table>
+                                    <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+                                      {visibleSubs.map((section) => (
+                                        <div key={section.subAssemblyId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2.5">
+                                          <div className="flex min-w-0 items-center gap-2">
+                                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                              <Layers className="w-3.5 h-3.5" />
+                                            </span>
+                                            <div className="min-w-0">
+                                              <div className="truncate text-xs font-semibold text-text-primary">
+                                                {section.code}{section.name ? ` - ${section.name}` : ''}
+                                              </div>
+                                              <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-text-muted">
+                                                <Lock className="w-3 h-3" />Managed in Sub Assy
+                                              </div>
+                                            </div>
+                                          </div>
+                                          <div className="shrink-0 rounded-lg bg-surface-muted px-2.5 py-1 text-[10px] text-text-muted">
+                                            Qty / Product <span className="ml-1 font-semibold text-text-primary">{section.qtyPerProduct}</span>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
                                   </div>
-                                ))}
+                                )}
 
                                 <div className="rounded-lg border border-border overflow-hidden bg-surface">
                                   <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-surface-muted border-b border-border">

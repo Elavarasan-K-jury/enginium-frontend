@@ -1,5 +1,5 @@
 import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
-import type { Vendor, OrderRegister, PurchaseOrder, MaterialInward, QuarantineReview, Batch, BatchTraceability, DeliveryChallan, Customer, DispatchDetail, ClosedChallanDetail, ProcessInventoryItem, POTerm, InventoryAllocation, ApiResponse, SalesCustomer, PurchaseInward, Quotation, CustomerOrder, WorkOrder, SaleInvoice, SaleInvoiceLine, ProductDetail, Project, ProjectInput, PartDetail, BOM, SubAssembly, SubAssemblyInput, EngineeringChangeNote, EngineeringChangeNoteInput, EcnAttachment, Mom, MomInput, ProcessDetail, ProcessMachineMapping, DepartmentProcessStep, DepartmentProcessStepsMeta, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, ProductionBatch, Tool, MachineDetail, PlannedMaintenance, MaintenanceDetail, SparesManagement, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, FGCredit, TraceabilityReport, InspectionMovement, InspectionMovementBoard, FAIReport, FAIIndexPart, FAIMaterialProcess, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CustomerComplaint, PreventiveAction, EightDReport, StockRegister, Location, MaterialIssue, MaterialReturn, MaterialReturnedNote, MaterialRequirement, RejectionReturn, RmPicklistIssueDetails, RmPicklistIssueRowInput, RmPicklistDeliveryChallan, RmPicklistDeliveryChallanInput, SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Unit, MaterialStats, SalesStats, EngineeringStats, ProductionStats, QualityStats, TrainingCategory, TrainingItem, TrainingPlan, TrainingAssignment, TrainingRecord, TrainingStats, ExternalTraining, SaveQuotationPayload, SaveCustomerOrderPayload, NotificationPreference, InAppNotificationFeed, DataWipeInfo, BackupConfigInfo, BackupInfo, StockShortage, LastPurchase, Company, CompanyBranding, SkillMatrixField, SkillMatrix, Competency, StockShortageGroups, OutsourcingOrder, OutsourcingInward, LastOutsourcingPurchase, VendorStockGroup, VendorStockVendor, DesignInputReport, DesignInputReportInput, DesignPlanReview, DesignPlanReviewInput, DesignOutputDocument, DesignOutputDocumentInput, DrawingFolder, DrawingFolderNode, DrawingFolderSummary, Drawing, DrawingBrowseResponse, DepartmentOverviewResponse } from '@/types'
+import type { Vendor, OrderRegister, PurchaseOrder, MaterialInward, QuarantineReview, Batch, BatchTraceability, DeliveryChallan, Customer, DispatchDetail, ClosedChallanDetail, ProcessInventoryItem, POTerm, InventoryAllocation, ApiResponse, SalesCustomer, PurchaseInward, Quotation, CustomerOrder, WorkOrder, SaleInvoice, SaleInvoiceLine, ProductDetail, Project, ProjectInput, PartDetail, BOM, SubAssembly, SubAssemblyInput, EngineeringChangeNote, EngineeringChangeNoteInput, EcnAttachment, Mom, MomInput, ProcessDetail, ProcessMachineMapping, DepartmentProcessStep, DepartmentProcessStepsMeta, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, ProductionBatch, Tool, Shift, ShiftInput, AssignableUser, CurrentShiftAssignmentsResponse, ShiftAssignmentInput, AssignShiftResult, ShiftAssignmentHistoryEntry, ShiftRotation, ShiftRotationInput, ShiftRotationGroupsResponse, ShiftRotationEmployee, ShiftSwap, ShiftSwapInput, ShiftSwapEmployeeOption, MachineDetail, PlannedMaintenance, MaintenanceDetail, SparesManagement, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, FGCredit, TraceabilityReport, InspectionMovement, InspectionMovementBoard, FAIReport, FAIIndexPart, FAIMaterialProcess, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CustomerComplaint, PreventiveAction, EightDReport, StockRegister, Location, MaterialIssue, MaterialReturn, MaterialReturnedNote, MaterialRequirement, RejectionReturn, RmPicklistIssueDetails, RmPicklistIssueRowInput, RmPicklistDeliveryChallan, RmPicklistDeliveryChallanInput, SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Unit, MaterialStats, SalesStats, EngineeringStats, ProductionStats, QualityStats, TrainingCategory, TrainingItem, TrainingPlan, TrainingAssignment, TrainingRecord, TrainingStats, ExternalTraining, SaveQuotationPayload, SaveCustomerOrderPayload, NotificationPreference, InAppNotificationFeed, DataWipeInfo, BackupConfigInfo, BackupInfo, StockShortage, LastPurchase, Company, CompanyBranding, SkillMatrixField, SkillMatrix, Competency, StockShortageGroups, OutsourcingOrder, OutsourcingInward, LastOutsourcingPurchase, VendorStockGroup, VendorStockVendor, DesignInputReport, DesignInputReportInput, DesignPlanReview, DesignPlanReviewInput, DesignOutputDocument, DesignOutputDocumentInput, DrawingFolder, DrawingFolderNode, DrawingFolderSummary, Drawing, DrawingBrowseResponse, DepartmentOverviewResponse, ManpowerSummaryResponse, ManpowerWorkOrdersResponse, ManpowerWorkOrder, ManpowerPeopleResponse, Holiday, HolidayInput, HolidayYearMetadata, HolidayBulkInput, HolidayBulkResult, HolidayCalendarResponse } from '@/types'
 
 export interface UserOption {
   id: string
@@ -1917,6 +1917,28 @@ export async function deleteLogEntry(id: string) {
   await api.delete(`/production/log-entries/${id}`)
 }
 
+/* ─────────── PRODUCTION - MANPOWER EFFICIENCY ─────────── */
+
+export async function getManpowerEfficiencySummary(params?: Record<string, string>) {
+  const { data } = await api.get('/production/manpower-efficiency/summary', { params })
+  return data.data as ManpowerSummaryResponse
+}
+
+export async function getManpowerEfficiencyWorkOrders(params?: Record<string, string>) {
+  const { data } = await api.get('/production/manpower-efficiency/work-orders', { params })
+  return data as ManpowerWorkOrdersResponse
+}
+
+export async function getManpowerEfficiencyBreakdown(params: { workOrderId: string; from?: string; to?: string }) {
+  const { data } = await api.get('/production/manpower-efficiency/breakdown', { params })
+  return data.data as ManpowerWorkOrder
+}
+
+export async function getManpowerEfficiencyByPerson(params?: Record<string, string>) {
+  const { data } = await api.get('/production/manpower-efficiency/by-person', { params })
+  return data as ManpowerPeopleResponse
+}
+
 /* ─────────── PRODUCTION - FIXTURE DETAILS ─────────── */
 
 export async function getFixtureDetails(params?: Record<string, string>) {
@@ -1986,6 +2008,183 @@ export async function updateTool(id: string, payload: Partial<Tool>) {
 
 export async function deleteTool(id: string) {
   await api.delete(`/production/tools/${id}`)
+}
+
+/* ─────────── PRODUCTION - SHIFTS ─────────── */
+
+export async function getShifts(params?: Record<string, string>) {
+  const { data } = await api.get('/production/shifts', { params })
+  return data as ApiResponse<Shift[]>
+}
+
+export async function getShift(id: string) {
+  const { data } = await api.get(`/production/shifts/${id}`)
+  return data.data as Shift
+}
+
+export async function createShift(payload: ShiftInput) {
+  const { data } = await api.post('/production/shifts', payload)
+  return data.data as Shift
+}
+
+export async function updateShift(id: string, payload: Partial<ShiftInput>) {
+  const { data } = await api.put(`/production/shifts/${id}`, payload)
+  return data.data as Shift
+}
+
+export async function deleteShift(id: string) {
+  await api.delete(`/production/shifts/${id}`)
+}
+
+export async function getAssignableShiftUsers() {
+  const { data } = await api.get('/production/shift-assignments/users')
+  return data.data as AssignableUser[]
+}
+
+export async function getCurrentShiftAssignments(asOf?: string) {
+  const { data } = await api.get('/production/shift-assignments/current', {
+    params: asOf ? { asOf } : undefined,
+  })
+  return data.data as CurrentShiftAssignmentsResponse
+}
+
+export async function assignShift(payload: ShiftAssignmentInput) {
+  const { data } = await api.post('/production/shift-assignments', payload)
+  return data.data as AssignShiftResult
+}
+
+export async function getShiftAssignmentHistory(userId: string, params?: Record<string, string>): Promise<ApiResponse<ShiftAssignmentHistoryEntry[]>> {
+  const { data } = await api.get('/production/shift-assignments/history', {
+    params: { userId, ...(params || {}) },
+  })
+  const payload = data.data
+  if (Array.isArray(payload)) return data as ApiResponse<ShiftAssignmentHistoryEntry[]>
+  const rows = Array.isArray(payload?.data) ? payload.data : []
+  return {
+    success: data.success,
+    message: data.message,
+    data: rows,
+    meta: {
+      total: payload?.total ?? rows.length,
+      page: payload?.page ?? Number(params?.page || 1),
+      limit: payload?.limit ?? Number(params?.limit || rows.length),
+    },
+  }
+}
+
+export async function getShiftRotationGroups(asOf?: string) {
+  const { data } = await api.get('/production/shift-rotations/groups', {
+    params: asOf ? { asOf } : undefined,
+  })
+  return data.data as ShiftRotationGroupsResponse
+}
+
+export async function getShiftRotationEmployees(params: Record<string, string>): Promise<ApiResponse<ShiftRotationEmployee[]>> {
+  const { data } = await api.get('/production/shift-rotations/employees', { params })
+  const payload = data.data
+  if (Array.isArray(payload)) return data as ApiResponse<ShiftRotationEmployee[]>
+  const rows = Array.isArray(payload?.data) ? payload.data : []
+  return {
+    success: data.success,
+    message: data.message,
+    data: rows,
+    meta: {
+      total: payload?.total ?? rows.length,
+      page: payload?.page ?? Number(params.page || 1),
+      limit: payload?.limit ?? Number(params.limit || rows.length),
+    },
+  }
+}
+
+export async function getShiftRotations(params?: Record<string, string>) {
+  const { data } = await api.get('/production/shift-rotations', { params })
+  return data as ApiResponse<ShiftRotation[]>
+}
+
+export async function createShiftRotation(payload: ShiftRotationInput) {
+  const { data } = await api.post('/production/shift-rotations', payload)
+  return data.data as ShiftRotation
+}
+
+export async function updateShiftRotation(id: string, payload: ShiftRotationInput) {
+  const { data } = await api.put(`/production/shift-rotations/${id}`, payload)
+  return data.data as ShiftRotation
+}
+
+export async function cancelShiftRotation(id: string) {
+  const { data } = await api.post(`/production/shift-rotations/${id}/cancel`)
+  return data.data as ShiftRotation
+}
+
+export async function getShiftSwapEmployees(params?: Record<string, string>) {
+  const { data } = await api.get('/production/shift-swaps/employees', { params })
+  return data.data as ShiftSwapEmployeeOption[]
+}
+
+export async function getShiftSwaps(params?: Record<string, string>) {
+  const { data } = await api.get('/production/shift-swaps', { params })
+  return data as ApiResponse<ShiftSwap[]>
+}
+
+export async function createShiftSwap(payload: ShiftSwapInput) {
+  const { data } = await api.post('/production/shift-swaps', payload)
+  return data.data as ShiftSwap
+}
+
+export async function updateShiftSwap(id: string, payload: ShiftSwapInput) {
+  const { data } = await api.put(`/production/shift-swaps/${id}`, payload)
+  return data.data as ShiftSwap
+}
+
+export async function cancelShiftSwap(id: string) {
+  const { data } = await api.post(`/production/shift-swaps/${id}/cancel`)
+  return data.data as ShiftSwap
+}
+
+export async function getHolidayYears() {
+  const { data } = await api.get('/production/holidays/years')
+  return data.data as HolidayYearMetadata
+}
+
+export async function getHolidays(params: Record<string, string>): Promise<ApiResponse<Holiday[]>> {
+  const { data } = await api.get('/production/holidays', { params })
+  const payload = data.data
+  if (Array.isArray(payload)) return data as ApiResponse<Holiday[]>
+  const rows = Array.isArray(payload?.data) ? payload.data : []
+  return {
+    success: data.success,
+    message: data.message,
+    data: rows,
+    meta: {
+      total: payload?.total ?? rows.length,
+      page: payload?.page ?? Number(params.page || 1),
+      limit: payload?.limit ?? Number(params.limit || rows.length),
+    },
+  }
+}
+
+export async function getHolidayCalendar(params: { year: string }) {
+  const { data } = await api.get('/production/holidays/calendar', { params })
+  return data.data as HolidayCalendarResponse
+}
+
+export async function createHoliday(payload: HolidayInput) {
+  const { data } = await api.post('/production/holidays', payload)
+  return data.data as Holiday
+}
+
+export async function updateHoliday(id: string, payload: Partial<HolidayInput>) {
+  const { data } = await api.put(`/production/holidays/${id}`, payload)
+  return data.data as Holiday
+}
+
+export async function deleteHoliday(id: string) {
+  await api.delete(`/production/holidays/${id}`)
+}
+
+export async function bulkUploadHolidays(payload: HolidayBulkInput) {
+  const { data } = await api.post('/production/holidays/bulk', payload)
+  return data.data as HolidayBulkResult
 }
 
 /* ─────────── MAINTENANCE - MACHINES ─────────── */
@@ -2281,6 +2480,46 @@ export async function getNextFaiNo() {
 export async function getBomIndexParts(productId: string) {
   const { data } = await api.get('/quality/fai-reports/bom-index-parts', { params: { productId } })
   return data.data as { indexNo: number; partNumber: string; partName: string; serialNumber: string; fairIdentifier: string; comments: string }[]
+}
+
+export interface FaiSubassemblyRow {
+  sourceId: string
+  orderNo: string | null
+  supplierName: string | null
+  dcReference: string | null
+  dcDate: string | null
+  partNumber: string | null
+  partName: string | null
+  subAssemblyCode: string | null
+  subAssemblyName: string | null
+  revision: string | null
+  quantityReceived: number | null
+  inspectionStatus: string | null
+}
+
+export async function getFaiSubassemblies(params: { productId?: string; productNo?: string }) {
+  const { data } = await api.get('/quality/fai-reports/subassemblies', { params })
+  return data.data as FaiSubassemblyRow[]
+}
+
+export interface FaiDirectMaterialRow {
+  lineNo: number
+  materialProcessName: string | null
+  specRevNumber: string | null
+  supplierName: string | null
+  supplierCode: string | null
+  certOfConformanceNo: string | null
+  certificateEntries: string[]
+  certificateUrl: string | null
+  certificateFileName: string | null
+  functionalTestReq: boolean
+  sourceType: string
+  sourceKey: string
+}
+
+export async function getFaiDirectMaterials(params: { productId?: string; productNo?: string; batchNumber?: string }) {
+  const { data } = await api.get('/quality/fai-reports/direct-materials', { params })
+  return data.data as FaiDirectMaterialRow[]
 }
 
 export interface FaiTestedSerial {
@@ -3326,6 +3565,8 @@ export async function getMaterialRequirementOptions() {
   const { data } = await api.get('/materials/material-requirements/options')
   return data.data as {
     id: string; mrNumber?: string; componentPartNo?: string; quantityRequired?: number
+    quantityTotal?: number; issuedQuantity?: number; status?: string; unit?: string
+    workOrderBatchNumber?: string; batchNumber?: string
   }[]
 }
 

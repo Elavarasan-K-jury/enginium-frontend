@@ -54,14 +54,15 @@ const linkCls = (active: boolean) =>
   )
 
 const adminItems = [
-  { href: '/dashboard/users', label: 'Users', icon: Users, modulePrefix: 'USERS', featureKey: '' },
-  { href: '/dashboard/departments', label: 'Departments', icon: Building2, modulePrefix: 'DEPARTMENTS', featureKey: '' },
-  { href: '/dashboard/plants', label: 'Plants', icon: Factory, modulePrefix: 'PLANTS', featureKey: '' },
-  { href: '/dashboard/roles', label: 'Roles', icon: ShieldCheck, modulePrefix: 'ROLES', featureKey: '' },
-  { href: '/dashboard/permissions', label: 'Permissions', icon: KeyRound, modulePrefix: 'PERMISSIONS', featureKey: '' },
-  { href: '/dashboard/tat-alerts', label: 'TAT Alerts', icon: BellRing, modulePrefix: 'TAT_REMINDER', featureKey: '', anyOf: ['TAT_REMINDER_VIEW', 'TAT_REMINDER_VIEW_ALL'] },
-  { href: '/dashboard/activity-logs', label: 'Activity Logs', icon: Activity, modulePrefix: 'AUDIT_LOGS', featureKey: '' },
-  { href: '/dashboard/audit-logs', label: 'Login Logs', icon: Shield, modulePrefix: 'AUDIT_LOGS', featureKey: '' },
+  { href: '/dashboard/users', label: 'Users', icon: Users, modulePrefix: 'USERS', featureKey: 'users' },
+  { href: '/dashboard/departments', label: 'Departments', icon: Building2, modulePrefix: 'DEPARTMENTS', featureKey: 'departments' },
+  { href: '/dashboard/plants', label: 'Plants', icon: Factory, modulePrefix: 'PLANTS', featureKey: 'plants' },
+  { href: '/dashboard/shifts', label: 'Shifts', icon: Clock3, modulePrefix: 'SHIFTS', featureKey: 'shifts' },
+  { href: '/dashboard/roles', label: 'Roles', icon: ShieldCheck, modulePrefix: 'ROLES', featureKey: 'roles' },
+  { href: '/dashboard/permissions', label: 'Permissions', icon: KeyRound, modulePrefix: 'PERMISSIONS', featureKey: 'permissions' },
+  { href: '/dashboard/tat-alerts', label: 'TAT Alerts', icon: BellRing, modulePrefix: 'TAT_REMINDER', featureKey: 'tat_alerts', anyOf: ['TAT_REMINDER_VIEW', 'TAT_REMINDER_VIEW_ALL'] },
+  { href: '/dashboard/activity-logs', label: 'Activity Logs', icon: Activity, modulePrefix: 'AUDIT_LOGS', featureKey: 'activity_logs' },
+  { href: '/dashboard/audit-logs', label: 'Login Logs', icon: Shield, modulePrefix: 'AUDIT_LOGS', featureKey: 'login_logs' },
 ]
 
 const salesItems: NavItem[] = [
@@ -115,6 +116,7 @@ const productionItems: NavItem[] = [
   { href: '/dashboard/production/material-returned-note', label: 'Material Returned Note', icon: Undo2, modulePrefix: 'MATERIAL_RETURNED_NOTES', featureKey: 'material_returned_note' },
   { href: '/dashboard/production/machine-schedule', label: 'Machine Schedule', icon: Settings, modulePrefix: 'PRODUCTION_MACHINE_SCHEDULE', featureKey: 'machine_schedule' },
   { href: '/dashboard/production/log-entry', label: 'Log Entry', icon: FileText, modulePrefix: 'PRODUCTION_LOG_ENTRY', featureKey: 'log_entry' },
+  { href: '/dashboard/production/manpower-efficiency', label: 'Manpower Efficiency', icon: BarChart3, modulePrefix: 'PRODUCTION_MANPOWER_EFFICIENCY', featureKey: 'manpower_efficiency', anyOf: ['PRODUCTION_MANPOWER_EFFICIENCY_VIEW'] },
   { href: '/dashboard/production/fixture-detail', label: 'Fixture Detail', icon: Wrench, modulePrefix: 'PRODUCTION_FIXTURE_DETAIL', featureKey: 'fixture_detail' },
   { href: '/dashboard/production/tool', label: 'Tools', icon: Box, modulePrefix: 'PRODUCTION_TOOL', featureKey: 'tools' },
 ]
@@ -155,18 +157,18 @@ const trainingItems = [
 ]
 
 const settingsItems = [
-  { href: '/dashboard/settings/company', label: 'Company', icon: Building2, modulePrefix: 'SETTINGS_COMPANY', featureKey: '' },
-  { href: '/dashboard/settings/name-configuration', label: 'Name Configuration', icon: Settings, modulePrefix: 'SETTINGS_NAME_CONFIG', featureKey: '' },
-  { href: '/dashboard/settings/theme-configuration', label: 'Theme Configuration', icon: Settings, modulePrefix: 'SETTINGS_THEME', featureKey: '' },
-  { href: '/dashboard/settings/supplier-scope', label: 'Supplier Scope', icon: Building2, modulePrefix: 'SETTINGS_SUPPLIER_SCOPE', featureKey: '' },
-  { href: '/dashboard/settings/customer-segment', label: 'Customer Segment', icon: Users, modulePrefix: 'SETTINGS_CUSTOMER_SEGMENT', featureKey: '' },
-  { href: '/dashboard/settings/machine-type', label: 'Machine Types', icon: Settings, modulePrefix: 'SETTINGS_MACHINE_TYPE', featureKey: '' },
-  { href: '/dashboard/settings/units', label: 'Units', icon: Settings, modulePrefix: 'SETTINGS_UNIT', featureKey: '' },
-  { href: '/dashboard/settings/documented-series', label: 'Documented Series', icon: FileText, modulePrefix: 'SETTINGS_DOCUMENT_SERIES', featureKey: '' },
+  { href: '/dashboard/settings/company', label: 'Company', icon: Building2, modulePrefix: 'SETTINGS_COMPANY', featureKey: 'company' },
+  { href: '/dashboard/settings/name-configuration', label: 'Name Configuration', icon: Settings, modulePrefix: 'SETTINGS_NAME_CONFIG', featureKey: 'name_configuration' },
+  { href: '/dashboard/settings/theme-configuration', label: 'Theme Configuration', icon: Settings, modulePrefix: 'SETTINGS_THEME', featureKey: 'theme_configuration' },
+  { href: '/dashboard/settings/supplier-scope', label: 'Supplier Scope', icon: Building2, modulePrefix: 'SETTINGS_SUPPLIER_SCOPE', featureKey: 'supplier_scope' },
+  { href: '/dashboard/settings/customer-segment', label: 'Customer Segment', icon: Users, modulePrefix: 'SETTINGS_CUSTOMER_SEGMENT', featureKey: 'customer_segment' },
+  { href: '/dashboard/settings/machine-type', label: 'Machine Types', icon: Settings, modulePrefix: 'SETTINGS_MACHINE_TYPE', featureKey: 'machine_types' },
+  { href: '/dashboard/settings/units', label: 'Units', icon: Settings, modulePrefix: 'SETTINGS_UNIT', featureKey: 'units' },
+  { href: '/dashboard/settings/documented-series', label: 'Documented Series', icon: FileText, modulePrefix: 'SETTINGS_DOCUMENT_SERIES', featureKey: 'documented_series' },
   { href: '/dashboard/settings/skill-matrix-field', label: 'Matrix Skills', icon: Layers, modulePrefix: 'SETTINGS_SKILL_MATRIX_FIELD', featureKey: 'skill_matrix_fields' },
-  { href: '/dashboard/settings/purchase-order-terms', label: 'Purchase Order Terms', icon: FileText, modulePrefix: 'PURCHASE_ORDERS', featureKey: '' },
-  { href: '/dashboard/settings/notification', label: 'Notifications', icon: Mail, modulePrefix: 'SETTINGS_NOTIFICATION', featureKey: '' },
-  { href: '/dashboard/settings/tat-reminders', label: 'TAT Reminders', icon: Clock3, modulePrefix: 'TAT_REMINDER', featureKey: '', anyOf: ['TAT_REMINDER_CREATE', 'TAT_REMINDER_EDIT', 'TAT_REMINDER_VIEW_ALL'] },
+  { href: '/dashboard/settings/purchase-order-terms', label: 'Purchase Order Terms', icon: FileText, modulePrefix: 'PURCHASE_ORDERS', featureKey: 'purchase_order_terms' },
+  { href: '/dashboard/settings/notification', label: 'Notifications', icon: Mail, modulePrefix: 'SETTINGS_NOTIFICATION', featureKey: 'notifications' },
+  { href: '/dashboard/settings/tat-reminders', label: 'TAT Reminders', icon: Clock3, modulePrefix: 'TAT_REMINDER', featureKey: 'tat_reminders', anyOf: ['TAT_REMINDER_CREATE', 'TAT_REMINDER_EDIT', 'TAT_REMINDER_VIEW_ALL'] },
 ]
 
 export function Sidebar() {
@@ -182,11 +184,13 @@ export function Sidebar() {
   const { getName } = useFeatureNames()
   const [openSection, setOpenSection] = useState<string | null>(null)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
-  const [plantLabel, setPlantLabel] = useState('Plants')
+  const [companyPlantLabel, setCompanyPlantLabel] = useState<string | null>(null)
 
   useEffect(() => {
-    getCompany().then((company) => setPlantLabel(company.facilityLabelPlural || 'Plants')).catch(() => {})
+    getCompany().then((company) => setCompanyPlantLabel(company.facilityLabelPlural || null)).catch(() => {})
   }, [])
+
+  const plantLabel = companyPlantLabel && companyPlantLabel !== 'Plants' ? companyPlantLabel : getName('plants')
 
   const sa = isSuperAdmin()
   const perms = user?.permissions ?? []
@@ -275,10 +279,10 @@ export function Sidebar() {
     pathname === item.href || pathname.startsWith(item.href + '/')
   )
   const sysConfigItems = [
-    { href: '/dashboard/system-configuration/storage', label: 'File Storage', icon: HardDrive, featureKey: '' },
-    { href: '/dashboard/system-configuration/performance', label: 'Performance', icon: Activity, featureKey: '' },
-    { href: '/dashboard/system-configuration/security', label: 'Security', icon: Shield, featureKey: '' },
-    { href: '/dashboard/system-configuration/backup', label: 'Backup', icon: Database, featureKey: '' },
+    { href: '/dashboard/system-configuration/storage', label: 'File Storage', icon: HardDrive, featureKey: 'storage_configuration' },
+    { href: '/dashboard/system-configuration/performance', label: 'Performance', icon: Activity, featureKey: 'performance_monitoring' },
+    { href: '/dashboard/system-configuration/security', label: 'Security', icon: Shield, featureKey: 'security_settings' },
+    { href: '/dashboard/system-configuration/backup', label: 'Backup', icon: Database, featureKey: 'backup' },
   ]
   const inSys = sysConfigItems.some((item) =>
     pathname === item.href || pathname.startsWith(item.href + '/')
@@ -317,7 +321,7 @@ export function Sidebar() {
             className={sectionCls(pathname === '/dashboard')}
         >
           <LayoutDashboard className="w-4 h-4" />
-          Dashboard
+          {getName('dashboard')}
         </Link>
 
         {canViewCentralized && (
@@ -336,7 +340,7 @@ export function Sidebar() {
             className={sectionCls(pathname === '/dashboard/billing' || pathname.startsWith('/dashboard/billing/'))}
           >
             <CreditCard className="w-4 h-4" />
-            Billing
+            {getName('billing')}
           </Link>
         )}
 
@@ -650,7 +654,7 @@ export function Sidebar() {
             >
               <div className="flex items-center gap-2.5">
                 <Settings className="w-4 h-4" />
-                System Configuration
+                {getName('section_system')}
               </div>
               {openSection === 'sys' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>

@@ -288,15 +288,22 @@ export default function ErpDashboard() {
   }
 
   const productionKpis = production?.kpis ?? null
-  const machineHourBars = (productionKpis?.machineHours.byMachine ?? []).slice(0, 8).map((row) => ({
-    label: row.machine.length > 14 ? `${row.machine.slice(0, 13)}...` : row.machine,
-    value: row.hours,
-  }))
   const productionMonthBars = toBar((productionKpis?.productionCount.byMonth ?? []).map((row) => ({
     month: row.month,
     count: row.quantity,
   })))
   const formatHours = (value: number) => `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}h`
+  const formatRate = (value: number | null | undefined) => value === null || value === undefined
+    ? '—'
+    : value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+  const logEntryHref = (machine?: string) => {
+    const params = new URLSearchParams()
+    if (fromDate) params.set('from', fromDate)
+    if (toDate) params.set('to', toDate)
+    if (machine) params.set('machine', machine)
+    const query = params.toString()
+    return `${pHref('log-entry')}${query ? `?${query}` : ''}`
+  }
 
   return (
     <div className="space-y-6">
@@ -501,24 +508,24 @@ export default function ErpDashboard() {
 
       {production && (
         <section className="space-y-4">
-          <SectionTitle title="Production" subtitle="Job delays, machine hours, production volume and job activity" />
+          <SectionTitle title="Production" subtitle="Job delays, machine productivity, production volume and job activity" />
           {productionKpis && (
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              <StatCard
-                label="Delayed Jobs"
-                value={productionKpis.jobDelays.delayedCards}
-                sub={`${productionKpis.jobDelays.delayedOperations} delayed operation${productionKpis.jobDelays.delayedOperations === 1 ? '' : 's'}`}
-                icon={AlarmClock}
-                color="text-error bg-error/10"
-                href={pHref('route-card')}
-              />
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <StatCard
                 label="Machine Hours"
                 value={formatHours(productionKpis.machineHours.totalHours)}
-                sub={`${productionKpis.machineHours.machineCount} machine${productionKpis.machineHours.machineCount === 1 ? '' : 's'} with logged time`}
+                sub={`${productionKpis.machineProductivity.activeMachineCount} active · ${formatHours(productionKpis.machineHours.unassignedHours)} unassigned`}
                 icon={Clock}
                 color="text-secondary bg-secondary/10"
-                href={pHref('log-entry')}
+                href={logEntryHref()}
+              />
+              <StatCard
+                label="Avg Hours / Machine"
+                value={formatHours(productionKpis.machineProductivity.averageHoursPerMachine)}
+                sub={`${productionKpis.machineProductivity.activeMachineCount} active · ${productionKpis.machineProductivity.unassignedLogCount} unassigned log${productionKpis.machineProductivity.unassignedLogCount === 1 ? '' : 's'}`}
+                icon={Clock}
+                color="text-primary bg-primary/10"
+                href={logEntryHref()}
               />
               <StatCard
                 label="Production Count"
@@ -526,12 +533,21 @@ export default function ErpDashboard() {
                 sub={`Accepted ${productionKpis.productionCount.accepted.toLocaleString()} · Rejected ${productionKpis.productionCount.rejected.toLocaleString()}`}
                 icon={Boxes}
                 color="text-success bg-success/10"
-                href={pHref('log-entry')}
+                href={logEntryHref()}
+              />
+              <StatCard
+                label="Avg Production / Machine"
+                value={productionKpis.machineProductivity.averageProductionPerMachine.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                sub={`${formatRate(productionKpis.machineProductivity.productionPerHour)} units/hour · ${productionKpis.machineProductivity.unassignedProduced.toLocaleString()} unassigned`}
+                icon={TrendingUp}
+                color="text-secondary bg-secondary/10"
+                href={logEntryHref()}
               />
             </div>
           )}
 
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <StatCard label="Delayed Jobs" value={productionKpis?.jobDelays.delayedCards ?? 0} sub={productionKpis ? `${productionKpis.jobDelays.delayedOperations} delayed operation${productionKpis.jobDelays.delayedOperations === 1 ? '' : 's'}` : undefined} icon={AlarmClock} color="text-error bg-error/10" href={pHref('route-card')} />
             <StatCard label="Job Cards" value={production.routeCards.total} icon={Factory} color="text-primary bg-primary/10" href={pHref('route-card')} />
             <StatCard label="Machines Scheduled" value={production.machineSchedules.total} icon={Factory} color="text-secondary bg-secondary/10" href={pHref('machine-schedule')} />
             <StatCard label="Job Logs" value={production.logEntries.total} icon={ClipboardList} color="text-secondary bg-secondary/10" href={pHref('log-entry')} />
@@ -546,10 +562,48 @@ export default function ErpDashboard() {
             </Panel>
             {productionKpis && (
               <>
-                <Panel title="Machine Hours by Machine" subtitle="Actual logged runtime in the selected period" icon={Clock} count={productionKpis.machineHours.machineCount} viewHref={pHref('log-entry')}>
-                  <BarChart data={machineHourBars} />
+                <Panel title="Machine Productivity" subtitle="Logged hours, output and rates by machine in the selected period" icon={Clock} count={productionKpis.machineProductivity.activeMachineCount} viewHref={logEntryHref()}>
+                  {productionKpis.machineProductivity.byMachine.length === 0 ? (
+                    <div className="h-[150px] flex items-center justify-center text-[11px] text-text-muted">
+                      No machine production logs in this period
+                    </div>
+                  ) : (
+                    <div className="overflow-auto max-h-[190px]">
+                      <table className="w-full text-[11px] tabular-nums">
+                        <thead>
+                          <tr className="border-b border-border text-[10px] uppercase tracking-wide text-text-muted">
+                            <th className="text-left font-semibold py-1.5 pr-2 sticky top-0 bg-surface">Machine</th>
+                            <th className="text-right font-semibold py-1.5 px-1.5 sticky top-0 bg-surface">Logs</th>
+                            <th className="text-right font-semibold py-1.5 px-1.5 sticky top-0 bg-surface">Hours</th>
+                            <th className="text-right font-semibold py-1.5 px-1.5 sticky top-0 bg-surface">Produced</th>
+                            <th className="text-right font-semibold py-1.5 px-1.5 sticky top-0 bg-surface">Accepted</th>
+                            <th className="text-right font-semibold py-1.5 px-1.5 sticky top-0 bg-surface">Rejected</th>
+                            <th className="text-right font-semibold py-1.5 pl-1.5 sticky top-0 bg-surface">Qty/hour</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {productionKpis.machineProductivity.byMachine.map((row) => (
+                            <tr key={row.machine} className="border-b border-border/50 last:border-0 hover:bg-surface-muted/50">
+                              <td className="py-1.5 pr-2 font-medium whitespace-nowrap">
+                                <Link href={logEntryHref(row.machine)} className="inline-flex items-center gap-0.5 text-secondary hover:underline">
+                                  {row.machine}
+                                  <ArrowUpRight className="w-3 h-3" />
+                                </Link>
+                              </td>
+                              <td className="py-1.5 px-1.5 text-right text-text-muted">{row.logCount}</td>
+                              <td className="py-1.5 px-1.5 text-right text-text-primary">{formatHours(row.hours)}</td>
+                              <td className="py-1.5 px-1.5 text-right text-text-primary">{row.produced.toLocaleString()}</td>
+                              <td className="py-1.5 px-1.5 text-right text-success">{row.accepted.toLocaleString()}</td>
+                              <td className="py-1.5 px-1.5 text-right text-error">{row.rejected.toLocaleString()}</td>
+                              <td className="py-1.5 pl-1.5 text-right font-semibold text-text-primary">{formatRate(row.unitsPerHour)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </Panel>
-                <Panel title="Production by Month" subtitle="Quantity produced in log entries" icon={Boxes} count={productionKpis.productionCount.produced} viewHref={pHref('log-entry')}>
+                <Panel title="Production by Month" subtitle="Quantity produced in log entries" icon={Boxes} count={productionKpis.productionCount.produced} viewHref={logEntryHref()}>
                   <BarChart data={productionMonthBars} />
                 </Panel>
               </>
