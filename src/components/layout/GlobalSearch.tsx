@@ -12,6 +12,7 @@ import { useQualityStore } from '@/store/qualityStore'
 import { useTrainingStore } from '@/store/trainingStore'
 import { getMaterialRequirements, getFGCredits } from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
+import { useCapabilityStore } from '@/store/capabilityStore'
 import type { MaterialRequirement, FGCredit } from '@/types'
 
 interface SearchHit {
@@ -141,6 +142,14 @@ function fmtNum(n: number | string | null | undefined): string {
 export function GlobalSearch() {
   const router = useRouter()
   const can = useAuthStore((s) => s.can)
+  const designDevelopment = useCapabilityStore((s) => s.designDevelopment)
+  const engineeringDrawings = useCapabilityStore((s) => s.engineeringDrawings)
+  const productionDepartmentProcessSteps = useCapabilityStore((s) => s.productionDepartmentProcessSteps)
+  const productionManpowerEfficiency = useCapabilityStore((s) => s.productionManpowerEfficiency)
+  const qualityInspectionMovement = useCapabilityStore((s) => s.qualityInspectionMovement)
+  const adminTatAlerts = useCapabilityStore((s) => s.adminTatAlerts)
+  const adminActivityLogs = useCapabilityStore((s) => s.adminActivityLogs)
+  const settingsTatReminders = useCapabilityStore((s) => s.settingsTatReminders)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [focusedIdx, setFocusedIdx] = useState(0)
@@ -170,6 +179,14 @@ export function GlobalSearch() {
     const matchKeywords = (keywords: string[]) => keywords.some((kw) => kw.includes(q) || q.includes(kw))
 
     MATCH_MODULE: for (const mod of MODULES) {
+      if (mod.section === 'Design & Development' && !designDevelopment) continue MATCH_MODULE
+      if (mod.key === 'drawings' && !engineeringDrawings) continue MATCH_MODULE
+      if (mod.key === 'department-process-steps' && !productionDepartmentProcessSteps) continue MATCH_MODULE
+      if (mod.key === 'manpower-efficiency' && !productionManpowerEfficiency) continue MATCH_MODULE
+      if (mod.key === 'inspection-movement' && !qualityInspectionMovement) continue MATCH_MODULE
+      if (mod.key === 'tat-alerts' && !adminTatAlerts) continue MATCH_MODULE
+      if (mod.key === 'activity-logs' && !adminActivityLogs) continue MATCH_MODULE
+      if (mod.key === 'tat-reminders' && !settingsTatReminders) continue MATCH_MODULE
       if (mod.perm && !can(mod.perm)) continue MATCH_MODULE
       if (
         mod.label.toLowerCase().includes(q) ||
@@ -466,7 +483,11 @@ export function GlobalSearch() {
       if (!seen.has(key)) { seen.add(key); deduped.push(h) }
     })
     return deduped.slice(0, 40)
-  }, [query, sales, eng, mat, prod, maint, quality, training, materialRequirements, fgCredits])
+  }, [
+    query, sales, eng, mat, prod, maint, quality, training, materialRequirements, fgCredits,
+    designDevelopment, engineeringDrawings, productionDepartmentProcessSteps, productionManpowerEfficiency,
+    qualityInspectionMovement, adminTatAlerts, adminActivityLogs, settingsTatReminders,
+  ])
 
   useEffect(() => { setFocusedIdx(0) }, [results.length])
 

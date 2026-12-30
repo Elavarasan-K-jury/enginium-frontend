@@ -180,6 +180,14 @@ export function Sidebar() {
   const hasModuleAccess = useAuthStore((s) => s.hasModuleAccess)
   const user = useAuthStore((s) => s.user)
   const multiLevelOrg = useCapabilityStore((s) => s.multiLevelOrg)
+  const designDevelopment = useCapabilityStore((s) => s.designDevelopment)
+  const engineeringDrawings = useCapabilityStore((s) => s.engineeringDrawings)
+  const productionDepartmentProcessSteps = useCapabilityStore((s) => s.productionDepartmentProcessSteps)
+  const productionManpowerEfficiency = useCapabilityStore((s) => s.productionManpowerEfficiency)
+  const qualityInspectionMovement = useCapabilityStore((s) => s.qualityInspectionMovement)
+  const adminTatAlerts = useCapabilityStore((s) => s.adminTatAlerts)
+  const adminActivityLogs = useCapabilityStore((s) => s.adminActivityLogs)
+  const settingsTatReminders = useCapabilityStore((s) => s.settingsTatReminders)
   const hasRBAC = isSuperAdmin() || canManageRBAC()
   const { getName } = useFeatureNames()
   const [openSection, setOpenSection] = useState<string | null>(null)
@@ -215,13 +223,16 @@ export function Sidebar() {
   const visibleSales = salesItems.filter(
     (item) => entitled('erp.sales') && canSee(item)
   )
-  const visibleDesign = designItems.filter((item) => canSee(item))
+  const visibleDesign = designDevelopment ? designItems.filter((item) => canSee(item)) : []
   const visibleAdmin = adminItems.filter((item) => {
+    if (item.featureKey === 'tat_alerts' && !adminTatAlerts) return false
+    if (item.featureKey === 'activity_logs' && !adminActivityLogs) return false
     if (item.href === '/dashboard/plants') return multiLevelOrg && sa
     return hasRBAC || canSee(item)
   })
   const visibleEngineering = engineeringItems.filter(
     (item) =>
+      (item.featureKey !== 'drawings' || engineeringDrawings) &&
       entitled('erp.engineering') &&
       (canSee(item) ||
         ((item.featureKey === 'ecn' || item.featureKey === 'ecn_review') &&
@@ -231,13 +242,20 @@ export function Sidebar() {
     (item) => entitled('erp.materials') && canSee(item)
   )
   const visibleProduction = productionItems.filter(
-    (item) => entitled('erp.production') && canSee(item)
+    (item) =>
+      (item.featureKey !== 'department_process_steps' || productionDepartmentProcessSteps) &&
+      (item.featureKey !== 'manpower_efficiency' || productionManpowerEfficiency) &&
+      entitled('erp.production') &&
+      canSee(item)
   )
   const visibleMaintenance = maintenanceItems.filter(
     (item) => entitled('erp.maintenance') && canSee(item)
   )
   const visibleQuality = qualityItems.filter(
-    (item) => entitled('erp.quality') && canSee(item)
+    (item) =>
+      (item.featureKey !== 'inspection_movement' || qualityInspectionMovement) &&
+      entitled('erp.quality') &&
+      canSee(item)
   )
   const visibleTraining = trainingItems.filter(
     (item) =>
@@ -246,7 +264,10 @@ export function Sidebar() {
       (!item.requireCreate || sa || can('TRAINING_ASSIGNMENT_CREATE'))
   )
   const visibleSettings = settingsItems.filter(
-    (item) => entitled('erp.settings') && canSee(item)
+    (item) =>
+      (item.featureKey !== 'tat_reminders' || settingsTatReminders) &&
+      entitled('erp.settings') &&
+      canSee(item)
   )
   const inSales = visibleSales.some((item) =>
     pathname === item.href || pathname.startsWith(item.href + '/')

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -9,6 +10,7 @@ import { Modal } from '@/components/ui/Modal'
 import { toast } from '@/components/ui/Toast'
 import { useDrawingStore } from '@/store/drawingStore'
 import { useAuthStore } from '@/store/authStore'
+import { useCapabilityStore } from '@/store/capabilityStore'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
 import { browseDrawings, searchDrawings } from '@/lib/api'
 import { formatFileSize, resolveFileUrl } from '@/lib/utils'
@@ -258,7 +260,9 @@ function FolderAccordion({
 }
 
 export default function DrawingsPage() {
+  const router = useRouter()
   const can = useAuthStore((s) => s.can)
+  const engineeringDrawings = useCapabilityStore((s) => s.engineeringDrawings)
   const { getName } = useFeatureNames()
   const {
     tree, drawings, loading,
@@ -293,9 +297,13 @@ export default function DrawingsPage() {
   const [drawingDeleting, setDrawingDeleting] = useState(false)
 
   useEffect(() => {
+    if (!engineeringDrawings) {
+      router.replace('/dashboard')
+      return
+    }
     fetchTree().catch((err) => toast.error(errorMessage(err, 'Failed to load folders')))
     fetchFolder(null).catch((err) => toast.error(errorMessage(err, 'Failed to load drawings')))
-  }, [fetchTree, fetchFolder])
+  }, [engineeringDrawings, fetchTree, fetchFolder, router])
 
   useEffect(() => {
     const q = search.trim()
@@ -539,6 +547,8 @@ export default function DrawingsPage() {
     if (folderModal?.mode === 'move' && folderModal.folder) setFolderParentId(folderModal.folder.parentId || '')
     setFolderModal(null)
   }
+
+  if (!engineeringDrawings) return null
 
   return (
     <div className="space-y-4">

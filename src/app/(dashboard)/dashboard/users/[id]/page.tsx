@@ -12,6 +12,7 @@ import { MultiSearchSelect } from '@/components/ui/MultiSearchSelect'
 import { Textarea } from '@/components/ui/Textarea'
 import { useAuthStore } from '@/store/authStore'
 import { useCapabilityStore } from '@/store/capabilityStore'
+import { isHiddenPermissionSlug } from '@/lib/permissionVisibility'
 import { getUser, updateUser, toggleUserStatus, getDepartmentOptions, getRoleOptions, getUserPermissionActions, updateUserPermissions, resetUserPassword, getPlantOptions, updateUserPlants, cancelScheduledUserPlants, getCompany } from '@/lib/api'
 import type { User, TemporaryCredential, Plant, PlantAssignment } from '@/types'
 import { ArrowLeft, Save, ToggleRight, Check, KeyRound, Loader2, Copy, Building2, CalendarClock } from 'lucide-react'
@@ -83,8 +84,12 @@ export default function EditUserPage() {
 
   useEffect(() => {
     getUserPermissionActions(id).then((res) => {
+      const flags = useCapabilityStore.getState()
+      const visiblePermissions = res && !Array.isArray(res) && typeof res === 'object' && Array.isArray(res.permissions)
+        ? res.permissions.filter((p: { slug: string }) => !isHiddenPermissionSlug(p.slug, flags))
+        : []
       const data = res && !Array.isArray(res) && typeof res === 'object'
-        ? { allAccess: !!res.allAccess, permissions: Array.isArray(res.permissions) ? res.permissions : [] }
+        ? { allAccess: !!res.allAccess, permissions: visiblePermissions }
         : { allAccess: false, permissions: [] }
       setPermData(data)
       if (!data.allAccess) {

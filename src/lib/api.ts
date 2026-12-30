@@ -3378,6 +3378,14 @@ export async function getCompany() {
 
 export interface DeploymentCapabilities {
   multiLevelOrg: boolean
+  designDevelopment: boolean
+  engineeringDrawings: boolean
+  productionDepartmentProcessSteps: boolean
+  productionManpowerEfficiency: boolean
+  qualityInspectionMovement: boolean
+  adminTatAlerts: boolean
+  adminActivityLogs: boolean
+  settingsTatReminders: boolean
 }
 
 /** Public deployment capabilities (runtime env, not a build-time flag). */

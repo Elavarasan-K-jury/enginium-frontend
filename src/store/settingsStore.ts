@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import type { SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Unit, SkillMatrixField } from '@/types'
 import * as api from '@/lib/api'
+import { useCapabilityStore } from '@/store/capabilityStore'
+import { isHiddenNameConfigurationKey } from '@/lib/permissionVisibility'
 
 interface SettingsStore {
   supplierScopes: SupplierScope[]
@@ -132,15 +134,18 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
 
   fetchNameConfigurations: async () => {
     const res = await api.getNameConfigurations()
-    set({ nameConfigurations: res.data as NameConfiguration[] })
+    const flags = useCapabilityStore.getState()
+    set({ nameConfigurations: (res.data as NameConfiguration[]).filter((item) => !isHiddenNameConfigurationKey(item.key, flags)) })
   },
   updateNameConfigurations: async (configurations) => {
     const records = await api.updateNameConfigurations(configurations)
-    set({ nameConfigurations: records })
+    const flags = useCapabilityStore.getState()
+    set({ nameConfigurations: records.filter((item) => !isHiddenNameConfigurationKey(item.key, flags)) })
   },
   resetNameConfigurations: async () => {
     const records = await api.resetNameConfigurations()
-    set({ nameConfigurations: records })
+    const flags = useCapabilityStore.getState()
+    set({ nameConfigurations: records.filter((item) => !isHiddenNameConfigurationKey(item.key, flags)) })
   },
 
   fetchDocumentSeries: async () => {

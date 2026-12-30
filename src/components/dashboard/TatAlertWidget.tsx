@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent } from '@/components/ui/Card'
 import { getTatSummary } from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
+import { useCapabilityStore } from '@/store/capabilityStore'
 import type { TatReminderSummary } from '@/types'
 import { AlertTriangle, ArrowRight, BellRing, CheckCircle2, Clock3 } from 'lucide-react'
 
@@ -24,7 +25,8 @@ function dueLabel(value: string) {
 
 export function TatAlertWidget() {
   const permissions = useAuthStore((s) => s.user?.permissions ?? [])
-  const canViewTat = permissions.includes('ALL_ACCESS') || permissions.includes('SYSTEM_ADMIN') || permissions.includes('TAT_REMINDER_VIEW') || permissions.includes('TAT_REMINDER_VIEW_ALL')
+  const adminTatAlerts = useCapabilityStore((s) => s.adminTatAlerts)
+  const canViewTat = adminTatAlerts && (permissions.includes('ALL_ACCESS') || permissions.includes('SYSTEM_ADMIN') || permissions.includes('TAT_REMINDER_VIEW') || permissions.includes('TAT_REMINDER_VIEW_ALL'))
   const [summary, setSummary] = useState<TatReminderSummary | null>(null)
   const [loaded, setLoaded] = useState(!canViewTat)
 

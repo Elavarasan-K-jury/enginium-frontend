@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { getRoles, createRole, updateRole, deleteRole, toggleRoleStatus, getDepartmentOptions, getModulesWithActions } from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
+import { useCapabilityStore } from '@/store/capabilityStore'
+import { isHiddenPermissionSlug, type PermissionVisibilityFlags } from '@/lib/permissionVisibility'
 import type { Role, Permission, PermissionGroup } from '@/types'
 import { Eye, Plus, Pencil, Trash2, ToggleRight, Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { toast } from '@/components/ui/Toast'
@@ -36,6 +38,21 @@ function visiblePerms(feature: PermissionGroup['features'][number]): Permission[
       const ib = ACTIONS.indexOf((actionOf(b.slug) || 'ZZ') as (typeof ACTIONS)[number])
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)
     })
+}
+
+function filterPermissionGroups(groups: PermissionGroup[], flags: PermissionVisibilityFlags): PermissionGroup[] {
+  return groups
+    .filter((group) => !group.headline || !isHiddenPermissionSlug(group.headline.slug, flags))
+    .map((group) => ({
+      ...group,
+      features: group.features
+        .map((feature) => ({
+          ...feature,
+          permissions: feature.permissions.filter((p) => !isHiddenPermissionSlug(p.slug, flags)),
+        }))
+        .filter((feature) => feature.permissions.length > 0),
+    }))
+    .filter((group) => group.features.length > 0)
 }
 
 function featureIds(feature: PermissionGroup['features'][number]): string[] {
@@ -222,7 +239,14 @@ export default function RolesPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    try { setRoles(await getRoles()) } finally { setLoading(false) }
+    try {
+      const flags = useCapabilityStore.getState()
+      const list = await getRoles()
+      setRoles(list.map((role) => ({
+        ...role,
+        permissions: (role.permissions || []).filter((p) => !isHiddenPermissionSlug(p.slug, flags)),
+      })))
+    } finally { setLoading(false) }
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -243,7 +267,8 @@ export default function RolesPage() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    getModulesWithActions().then(setModGroups)
+    const flags = useCapabilityStore.getState()
+    getModulesWithActions().then((groups) => setModGroups(filterPermissionGroups(groups, flags)))
   }, [])
 
   function permsToSelection(perms: Permission[] | undefined): Set<string> {

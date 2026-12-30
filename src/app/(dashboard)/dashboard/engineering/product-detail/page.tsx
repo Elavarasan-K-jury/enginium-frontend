@@ -12,6 +12,7 @@ import { SlidePanel } from '@/components/ui/SlidePanel'
 import { useEngineeringStore } from '@/store/engineeringStore'
 import { useSalesStore } from '@/store/salesStore'
 import { useAuthStore } from '@/store/authStore'
+import { useCapabilityStore } from '@/store/capabilityStore'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { Pagination } from '@/components/ui/Pagination'
 import { uploadFile } from '@/lib/api'
@@ -59,6 +60,7 @@ function errorMessage(err: unknown, fallback: string) {
 
 export default function ProductDetailPage() {
   const can = useAuthStore((s) => s.can)
+  const engineeringDrawings = useCapabilityStore((s) => s.engineeringDrawings)
   const { getName } = useFeatureNames()
   const { products, addProduct, updateProduct, activateProduct, deleteProduct, fetchProducts } = useEngineeringStore()
   const { quotations, fetchQuotations } = useSalesStore()
@@ -763,7 +765,7 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
                     <Upload className="w-3.5 h-3.5" />{form.drawingFileName ? 'Change' : 'Upload'}
                     <input type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg,.dwg,.dxf" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile('drawing', f); e.target.value = '' }} />
                   </label>
-                  {can('ENGINEERING_DRAWING_VIEW') && (
+                  {engineeringDrawings && can('ENGINEERING_DRAWING_VIEW') && (
                     <button type="button" onClick={() => setShowDrawingPicker(true)} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Choose from Drawings">
                       <FolderOpen className="w-3.5 h-3.5" />Library
                     </button>
@@ -817,11 +819,13 @@ ${docNoFooterHtml('engineering.product_detail')}</body></html>`
         {fileError && <p className="mt-2 text-xs text-error">{fileError}</p>}
       </SlidePanel>
 
-      <DrawingPicker
-        open={showDrawingPicker}
-        onClose={() => setShowDrawingPicker(false)}
-        onSelect={handlePickDrawing}
-      />
+      {engineeringDrawings && (
+        <DrawingPicker
+          open={showDrawingPicker}
+          onClose={() => setShowDrawingPicker(false)}
+          onSelect={handlePickDrawing}
+        />
+      )}
 
       <DeleteConfirmModal
         open={del.showDeleteModal}

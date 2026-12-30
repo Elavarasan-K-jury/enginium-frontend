@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Select } from '@/components/ui/Select'
 import { useAuthStore } from '@/store/authStore'
+import { useCapabilityStore } from '@/store/capabilityStore'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
 import { getDepartmentOverview } from '@/lib/api'
 import { toast } from '@/components/ui/Toast'
@@ -236,7 +237,9 @@ export default function DepartmentOverviewPage() {
   const { getName } = useFeatureNames()
   const canViewAll = can('CENTRALIZED_VIEW_VIEW_ALL')
   const canView = can('CENTRALIZED_VIEW_VIEW') || canViewAll
-  const canOpenProcessSteps = can('PRODUCTION_DEPARTMENT_PROCESS_STEPS_VIEW') || can('PRODUCTION_DEPARTMENT_PROCESS_STEPS_VIEW_ALL')
+  const productionDepartmentProcessSteps = useCapabilityStore((s) => s.productionDepartmentProcessSteps)
+  const canOpenProcessSteps = productionDepartmentProcessSteps
+    && (can('PRODUCTION_DEPARTMENT_PROCESS_STEPS_VIEW') || can('PRODUCTION_DEPARTMENT_PROCESS_STEPS_VIEW_ALL'))
 
   const [data, setData] = useState<DepartmentOverviewResponse | null>(null)
   const [loading, setLoading] = useState(true)

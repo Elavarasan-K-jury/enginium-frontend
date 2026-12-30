@@ -10,6 +10,8 @@ import { Select } from '@/components/ui/Select'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { getPermissions, createPermission, createPermissionModule, updatePermission, deletePermission, togglePermissionStatus } from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
+import { useCapabilityStore } from '@/store/capabilityStore'
+import { isHiddenPermissionSlug } from '@/lib/permissionVisibility'
 import type { Permission } from '@/types'
 import { Eye, Plus, Pencil, Trash2, ToggleRight, Check } from 'lucide-react'
 import { toast } from '@/components/ui/Toast'
@@ -38,7 +40,11 @@ export default function PermissionsPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    try { setPermissions(await getPermissions()) } finally { setLoading(false) }
+    try {
+      const flags = useCapabilityStore.getState()
+      const list = await getPermissions()
+      setPermissions(list.filter((p) => !isHiddenPermissionSlug(p.slug, flags)))
+    } finally { setLoading(false) }
   }, [])
 
   useEffect(() => { load() }, [load])

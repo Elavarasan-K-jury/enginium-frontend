@@ -13,6 +13,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { useEngineeringStore } from '@/store/engineeringStore'
 import { useProductionStore } from '@/store/productionStore'
 import { useAuthStore } from '@/store/authStore'
+import { useCapabilityStore } from '@/store/capabilityStore'
 import { MultiSearchSelect } from '@/components/ui/MultiSearchSelect'
 import { uploadFile, getDepartmentOptions, getRoleOptions } from '@/lib/api'
 import { toast } from '@/components/ui/Toast'
@@ -79,6 +80,7 @@ interface Group {
 
 export default function ProcessDetailPage() {
   const can = useAuthStore((s) => s.can)
+  const engineeringDrawings = useCapabilityStore((s) => s.engineeringDrawings)
   const { getName } = useFeatureNames()
   const { products, processDetails, addProcessDetail, updateProcessDetail, deleteProcessDetail, fetchProducts, fetchProcessDetails } = useEngineeringStore()
   const { tools, fetchTools } = useProductionStore()
@@ -713,7 +715,7 @@ export default function ProcessDetailPage() {
                       <label className="block text-sm font-medium text-text-primary">Drawings</label>
                       {mode !== 'view' && (
                         <div className="flex flex-wrap items-center gap-2">
-                          {can('ENGINEERING_DRAWING_VIEW') && (
+                          {engineeringDrawings && can('ENGINEERING_DRAWING_VIEW') && (
                             <button
                               type="button"
                               onClick={() => setPickerBoxKey(box.key)}
@@ -761,14 +763,16 @@ export default function ProcessDetailPage() {
         </div>
       </SlidePanel>
 
-      <DrawingPicker
-        open={pickerBoxKey !== null}
-        onClose={() => setPickerBoxKey(null)}
-        onSelect={(drawing: Drawing) => {
-          if (pickerBoxKey) addBoxDrawings(pickerBoxKey, [{ name: drawing.fileName, url: drawing.url }])
-        }}
-        title="Choose Process Drawing"
-      />
+      {engineeringDrawings && (
+        <DrawingPicker
+          open={pickerBoxKey !== null}
+          onClose={() => setPickerBoxKey(null)}
+          onSelect={(drawing: Drawing) => {
+            if (pickerBoxKey) addBoxDrawings(pickerBoxKey, [{ name: drawing.fileName, url: drawing.url }])
+          }}
+          title="Choose Process Drawing"
+        />
+      )}
 
       <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Process Detail" footer={<div className="flex justify-end gap-3"><Button variant="secondary" onClick={() => setDeleteId(null)}>Cancel</Button><Button variant="danger" onClick={handleDelete}>Delete</Button></div>}>
         <p className="text-xs text-text-muted">Are you sure you want to delete this process detail? This action cannot be undone.</p>

@@ -13,6 +13,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { toast } from '@/components/ui/Toast'
 import { useEngineeringStore } from '@/store/engineeringStore'
 import { useAuthStore } from '@/store/authStore'
+import { useCapabilityStore } from '@/store/capabilityStore'
 import { Eye, Plus, Pencil, Trash2, X, Printer, Download, Upload, FolderOpen, FileText } from 'lucide-react'
 import { inDateRange, resolveFileUrl } from '@/lib/utils'
 import { useFeatureNames } from '@/hooks/useFeatureNames'
@@ -106,6 +107,7 @@ function autoMapPartHeader(h: string): string {
 
 export default function PartDetailPage() {
   const can = useAuthStore((s) => s.can)
+  const engineeringDrawings = useCapabilityStore((s) => s.engineeringDrawings)
   const { getName } = useFeatureNames()
   const { parts, addPart, updatePart, deletePart, fetchParts } = useEngineeringStore()
   const [companyData, setCompanyData] = useState<Company | null>(null)
@@ -594,7 +596,7 @@ ${docNoFooterHtml('engineering.part_detail')}</body></html>`
                     <Upload className="w-3.5 h-3.5" />{form.drawingFileName ? 'Change' : 'Upload'}
                     <input type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg,.dwg,.dxf" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleDrawingFile(f); e.target.value = '' }} />
                   </label>
-                  {can('ENGINEERING_DRAWING_VIEW') && (
+                  {engineeringDrawings && can('ENGINEERING_DRAWING_VIEW') && (
                     <button type="button" onClick={() => setShowDrawingPicker(true)} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary border border-primary/40 rounded-md px-2.5 py-2 hover:bg-primary/10" title="Choose from Drawings">
                       <FolderOpen className="w-3.5 h-3.5" />Library
                     </button>
@@ -632,11 +634,13 @@ ${docNoFooterHtml('engineering.part_detail')}</body></html>`
         </div>
       </SlidePanel>
 
-      <DrawingPicker
-        open={showDrawingPicker}
-        onClose={() => setShowDrawingPicker(false)}
-        onSelect={handlePickDrawing}
-      />
+      {engineeringDrawings && (
+        <DrawingPicker
+          open={showDrawingPicker}
+          onClose={() => setShowDrawingPicker(false)}
+          onSelect={handlePickDrawing}
+        />
+      )}
 
       <Modal open={showImport} onClose={() => setShowImport(false)} title="Import Raw Materials from CSV" size="2xl" footer={
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setShowImport(false)}>Cancel</Button><Button onClick={handleImport} loading={importing} disabled={!importRows.length}>Import</Button></div>
