@@ -94,7 +94,7 @@ function sectionTable(report: DesignInputReport, sectionKey: string): string {
 export function buildDesignInputReportHtml(report: DesignInputReport): string {
   const logo = report.logoUrl
     ? `<img src="${esc(resolveFileUrl(report.logoUrl))}" alt="Logo" />`
-    : '<div class="brand-text">MAGNATECH</div>'
+    : '<div class="brand-text">Enginium</div>'
   const revision = report.revision || 'Rev 00'
   const revisionNote = revision === 'Rev 00' ? 'Initial Issue' : 'Revision Update'
   const reportBody = `

@@ -62,7 +62,7 @@ const STYLES = `
 export function buildDesignOutputDocumentHtml(documentRecord: DesignOutputDocument): string {
   const logo = documentRecord.logoUrl
     ? `<img src="${esc(resolveFileUrl(documentRecord.logoUrl))}" alt="Logo" />`
-    : '<div class="brand-text">MAGNATECH</div>'
+    : '<div class="brand-text">Enginium</div>'
   const revision = documentRecord.revision || 'Rev 00'
   const revisionNote = revision === 'Rev 00' ? 'Initial Issue' : 'Revision Update'
   const rows = [...(documentRecord.rows || [])].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))

@@ -94,7 +94,7 @@ function sectionTable(review: DesignPlanReview, sectionKey: string): string {
 export function buildDesignPlanReviewHtml(review: DesignPlanReview): string {
   const logo = review.logoUrl
     ? `<img src="${esc(resolveFileUrl(review.logoUrl))}" alt="Logo" />`
-    : '<div class="brand-text">MAGNATECH</div>'
+    : '<div class="brand-text">Enginium</div>'
   const revision = review.revision || '00'
   const revisionNote = revision === '00' ? 'Initial Issue' : 'Revision Update'
   const reviewBody = `

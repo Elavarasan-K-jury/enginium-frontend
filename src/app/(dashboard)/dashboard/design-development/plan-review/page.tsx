@@ -808,7 +808,7 @@ export default function DesignPlanReviewPage() {
                 ) : (
                   <p className="text-xs text-text-muted">No logo uploaded</p>
                 )}
-                <p className="text-[11px] text-text-muted mt-2">Replaces MAGNATECH in the export.</p>
+                <p className="text-[11px] text-text-muted mt-2">Replaces Enginium in the export.</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
